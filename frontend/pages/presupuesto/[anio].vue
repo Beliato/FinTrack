@@ -3,8 +3,8 @@
     <!-- Header -->
     <div class="flex items-center justify-between">
       <div class="flex items-center gap-3">
-        <NuxtLink to="/presupuesto" class="text-gray-400 hover:text-gray-600">
-          <UIcon name="i-heroicons-arrow-left" class="w-5 h-5" />
+        <NuxtLink to="/presupuesto" class="text-gray-400 hover:text-gray-600" :aria-label="`Volver a la lista de presupuestos`">
+          <UIcon name="i-heroicons-arrow-left" class="w-5 h-5" aria-hidden="true" />
         </NuxtLink>
         <h1 class="text-2xl font-bold text-gray-900 dark:text-white">Presupuesto {{ anio }}</h1>
       </div>
@@ -44,8 +44,8 @@
       description="Modo edición: haz clic en cualquier celda para cambiar el monto presupuestado. Puedes agregar o eliminar rubros en cada categoría."
     />
 
-    <div v-if="loading" class="flex justify-center py-12">
-      <UIcon name="i-heroicons-arrow-path" class="w-8 h-8 animate-spin text-primary-500" />
+    <div v-if="loading" class="flex justify-center py-12" role="status" aria-label="Cargando presupuesto">
+      <UIcon name="i-heroicons-arrow-path" class="w-8 h-8 animate-spin text-primary-500" aria-hidden="true" />
     </div>
 
     <UAlert v-else-if="error" color="red" :description="error" />
@@ -57,19 +57,21 @@
           <h2 class="text-sm font-semibold text-gray-700 dark:text-gray-300">Estado por mes</h2>
         </template>
         <div class="flex flex-wrap gap-2">
-          <div
+          <button
             v-for="mes in resumen.meses"
             :key="mes.mes"
-            class="flex flex-col items-center p-2 rounded-lg min-w-[56px] cursor-pointer transition-colors"
+            class="flex flex-col items-center p-2 rounded-lg min-w-[56px] transition-colors"
             :class="[
               mes.estado === 'SUPERAVIT' ? 'bg-green-50 dark:bg-green-900/20' : 'bg-red-50 dark:bg-red-900/20',
               mesSeleccionado === mes.mes ? 'ring-2 ring-primary-400' : ''
             ]"
+            :aria-pressed="mesSeleccionado === mes.mes"
+            :aria-label="`${MESES_CORTOS[mes.mes - 1]}: ${mes.estado === 'SUPERAVIT' ? 'Superávit' : mes.estado === 'DEFICIT' ? 'Déficit' : 'Equilibrio'}`"
             @click="mesSeleccionado = mesSeleccionado === mes.mes ? null : mes.mes"
           >
-            <span class="text-xs text-gray-500 dark:text-gray-400">{{ MESES_CORTOS[mes.mes - 1] }}</span>
-            <EstadoBadge :estado="mes.estado" class="mt-1" />
-          </div>
+            <span class="text-xs text-gray-500 dark:text-gray-400" aria-hidden="true">{{ MESES_CORTOS[mes.mes - 1] }}</span>
+            <EstadoBadge :estado="mes.estado" class="mt-1" aria-hidden="true" />
+          </button>
         </div>
       </UCard>
 
@@ -80,6 +82,7 @@
           :class="mesSeleccionado === null
             ? 'bg-primary-500 text-white'
             : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-700'"
+          :aria-pressed="mesSeleccionado === null"
           @click="mesSeleccionado = null"
         >
           Todos
@@ -91,6 +94,7 @@
           :class="mesSeleccionado === idx + 1
             ? 'bg-primary-500 text-white'
             : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-700'"
+          :aria-pressed="mesSeleccionado === idx + 1"
           @click="mesSeleccionado = mesSeleccionado === idx + 1 ? null : idx + 1"
         >
           {{ nombre }}
@@ -101,28 +105,34 @@
       <div v-for="cat in presupuesto.categorias" :key="cat.id">
         <UCard>
           <template #header>
-            <div class="flex items-center justify-between cursor-pointer" @click="toggle(cat.id)">
+            <button
+              class="flex items-center justify-between w-full text-left"
+              :aria-expanded="abiertos.has(cat.id)"
+              :aria-controls="`cat-table-${cat.id}`"
+              @click="toggle(cat.id)"
+            >
               <h3 class="text-sm font-bold text-gray-800 dark:text-gray-200 uppercase tracking-wide">
                 {{ CATEGORIA_LABELS[cat.nombre] ?? cat.nombre }}
               </h3>
-              <UIcon :name="abiertos.has(cat.id) ? 'i-heroicons-chevron-up' : 'i-heroicons-chevron-down'" class="w-4 h-4 text-gray-400" />
-            </div>
+              <UIcon :name="abiertos.has(cat.id) ? 'i-heroicons-chevron-up' : 'i-heroicons-chevron-down'" class="w-4 h-4 text-gray-400" aria-hidden="true" />
+            </button>
           </template>
 
-          <div v-if="abiertos.has(cat.id)" class="overflow-x-auto">
+          <div v-if="abiertos.has(cat.id)" :id="`cat-table-${cat.id}`" class="overflow-x-auto">
             <table class="w-full text-xs">
               <thead>
                 <tr class="border-b border-gray-200 dark:border-gray-700">
-                  <th class="text-left py-2 pr-4 font-medium text-gray-600 dark:text-gray-400 min-w-[160px]">Rubro</th>
+                  <th scope="col" class="text-left py-2 pr-4 font-medium text-gray-600 dark:text-gray-400 min-w-[160px]">Rubro</th>
                   <th
                     v-for="m in mesesVisibles"
                     :key="m"
+                    scope="col"
                     class="text-right py-2 px-1 font-medium min-w-[68px]"
                     :class="modoEdicion ? 'text-amber-600 dark:text-amber-400' : 'text-gray-600 dark:text-gray-400'"
                   >
                     {{ MESES_CORTOS[m - 1] }}
                   </th>
-                  <th v-if="modoEdicion" class="w-8" />
+                  <th v-if="modoEdicion" scope="col" class="w-8"><span class="sr-only">Acciones</span></th>
                 </tr>
               </thead>
               <tbody>
@@ -148,10 +158,10 @@
                   <td v-if="modoEdicion" class="py-1.5 pl-1">
                     <button
                       class="text-gray-300 hover:text-red-500 transition-colors"
-                      title="Eliminar rubro"
+                      :aria-label="`Eliminar rubro ${rub.nombre}`"
                       @click="eliminarRubro(rub.id, cat.id)"
                     >
-                      <UIcon name="i-heroicons-x-mark" class="w-3.5 h-3.5" />
+                      <UIcon name="i-heroicons-x-mark" class="w-3.5 h-3.5" aria-hidden="true" />
                     </button>
                   </td>
                 </tr>
@@ -200,8 +210,8 @@
           </div>
         </template>
 
-        <div v-if="loadingMovimientos" class="flex justify-center py-6">
-          <UIcon name="i-heroicons-arrow-path" class="w-5 h-5 animate-spin text-gray-400" />
+        <div v-if="loadingMovimientos" class="flex justify-center py-6" role="status" aria-label="Cargando movimientos">
+          <UIcon name="i-heroicons-arrow-path" class="w-5 h-5 animate-spin text-gray-400" aria-hidden="true" />
         </div>
         <p v-else-if="movimientosFiltrados.length === 0" class="text-sm text-gray-400 text-center py-6">
           No hay movimientos{{ mesSeleccionado ? ' para este mes' : '' }}. Usa "Agregar gasto / ingreso" para registrar uno.
@@ -210,13 +220,13 @@
           <table class="w-full text-xs">
             <thead>
               <tr class="border-b border-gray-200 dark:border-gray-700">
-                <th class="text-left py-2 pr-3 font-medium text-gray-500">Fecha</th>
-                <th class="text-left py-2 pr-3 font-medium text-gray-500">Tipo</th>
-                <th class="text-left py-2 pr-3 font-medium text-gray-500">Categoría</th>
-                <th class="text-left py-2 pr-3 font-medium text-gray-500">Rubro</th>
-                <th class="text-left py-2 pr-3 font-medium text-gray-500">Descripción</th>
-                <th class="text-right py-2 font-medium text-gray-500">Monto</th>
-                <th class="w-8" />
+                <th scope="col" class="text-left py-2 pr-3 font-medium text-gray-500">Fecha</th>
+                <th scope="col" class="text-left py-2 pr-3 font-medium text-gray-500">Tipo</th>
+                <th scope="col" class="text-left py-2 pr-3 font-medium text-gray-500">Categoría</th>
+                <th scope="col" class="text-left py-2 pr-3 font-medium text-gray-500">Rubro</th>
+                <th scope="col" class="text-left py-2 pr-3 font-medium text-gray-500">Descripción</th>
+                <th scope="col" class="text-right py-2 font-medium text-gray-500">Monto</th>
+                <th scope="col" class="w-8"><span class="sr-only">Acciones</span></th>
               </tr>
             </thead>
             <tbody>
@@ -241,17 +251,17 @@
                   <div class="flex items-center gap-2">
                     <button
                       class="text-gray-400 hover:text-primary-500 transition-colors"
-                      title="Editar movimiento"
+                      :aria-label="`Editar movimiento del ${mov.fecha}`"
                       @click="editarMovimiento(mov)"
                     >
-                      <UIcon name="i-heroicons-pencil" class="w-3.5 h-3.5" />
+                      <UIcon name="i-heroicons-pencil" class="w-3.5 h-3.5" aria-hidden="true" />
                     </button>
                     <button
                       class="text-gray-400 hover:text-red-500 transition-colors"
-                      title="Eliminar movimiento"
+                      :aria-label="`Eliminar movimiento del ${mov.fecha}`"
                       @click="eliminarMovimiento(mov)"
                     >
-                      <UIcon name="i-heroicons-trash" class="w-3.5 h-3.5" />
+                      <UIcon name="i-heroicons-trash" class="w-3.5 h-3.5" aria-hidden="true" />
                     </button>
                   </div>
                 </td>

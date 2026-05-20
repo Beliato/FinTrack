@@ -1,8 +1,8 @@
 <template>
   <div class="p-6 space-y-5">
     <div class="flex items-center gap-3">
-      <NuxtLink to="/ahorros" class="text-gray-400 hover:text-gray-600">
-        <UIcon name="i-heroicons-arrow-left" class="w-5 h-5" />
+      <NuxtLink to="/ahorros" class="text-gray-400 hover:text-gray-600" aria-label="Volver a bolsillos de ahorro">
+        <UIcon name="i-heroicons-arrow-left" class="w-5 h-5" aria-hidden="true" />
       </NuxtLink>
       <div v-if="ledger">
         <h1 class="text-xl font-bold text-gray-900 dark:text-white">{{ ledger.bolsillo.nombre }}</h1>
@@ -19,8 +19,8 @@
         <h2 class="text-sm font-semibold text-gray-700 dark:text-gray-300">Historial de movimientos</h2>
       </template>
 
-      <div v-if="loading" class="flex justify-center py-8">
-        <UIcon name="i-heroicons-arrow-path" class="w-6 h-6 animate-spin text-primary-500" />
+      <div v-if="loading" class="flex justify-center py-8" role="status" aria-label="Cargando movimientos">
+        <UIcon name="i-heroicons-arrow-path" class="w-6 h-6 animate-spin text-primary-500" aria-hidden="true" />
       </div>
 
       <div v-else-if="ledger?.movimientos.length" class="divide-y divide-gray-100 dark:divide-gray-800">
@@ -30,10 +30,10 @@
             <p class="text-xs text-gray-400 dark:text-gray-500">{{ mov.fecha }}</p>
           </div>
           <div class="flex items-center gap-3">
-            <span class="text-sm font-semibold" :class="mov.monto >= 0 ? 'text-green-600' : 'text-red-600'">
-              {{ mov.monto >= 0 ? '+' : '' }}{{ formatMoneda(mov.monto, ledger!.bolsillo.moneda) }}
+            <span class="text-sm font-semibold" :class="mov.monto >= 0 ? 'text-green-600' : 'text-red-600'" :aria-label="`${mov.monto >= 0 ? 'Depósito' : 'Retiro'}: ${formatMoneda(Math.abs(mov.monto), ledger!.bolsillo.moneda)}`">
+              <span aria-hidden="true">{{ mov.monto >= 0 ? '+' : '' }}{{ formatMoneda(mov.monto, ledger!.bolsillo.moneda) }}</span>
             </span>
-            <UButton icon="i-heroicons-trash" color="red" variant="ghost" size="xs" @click="eliminar(mov.id)" />
+            <UButton icon="i-heroicons-trash" color="red" variant="ghost" size="xs" :aria-label="`Eliminar movimiento del ${mov.fecha}`" @click="eliminar(mov.id)" />
           </div>
         </div>
       </div>

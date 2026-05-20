@@ -15,8 +15,8 @@
     <div v-if="resumenMes" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
       <UCard>
         <div class="flex items-center gap-3">
-          <div class="p-2 bg-green-50 dark:bg-green-900/20 rounded-lg">
-            <UIcon name="i-heroicons-arrow-trending-up" class="w-5 h-5 text-green-600 dark:text-green-400" />
+          <div class="p-2 bg-green-50 dark:bg-green-900/20 rounded-lg" aria-hidden="true">
+            <UIcon name="i-heroicons-arrow-trending-up" class="w-5 h-5 text-green-600 dark:text-green-400" aria-hidden="true" />
           </div>
           <div>
             <p class="text-xs text-gray-500 dark:text-gray-400">Ingresos</p>
@@ -26,8 +26,8 @@
       </UCard>
       <UCard>
         <div class="flex items-center gap-3">
-          <div class="p-2 bg-blue-50 dark:bg-blue-900/20 rounded-lg">
-            <UIcon name="i-heroicons-banknotes" class="w-5 h-5 text-blue-600 dark:text-blue-400" />
+          <div class="p-2 bg-blue-50 dark:bg-blue-900/20 rounded-lg" aria-hidden="true">
+            <UIcon name="i-heroicons-banknotes" class="w-5 h-5 text-blue-600 dark:text-blue-400" aria-hidden="true" />
           </div>
           <div>
             <p class="text-xs text-gray-500 dark:text-gray-400">Ahorros</p>
@@ -37,8 +37,8 @@
       </UCard>
       <UCard>
         <div class="flex items-center gap-3">
-          <div class="p-2 bg-orange-50 dark:bg-orange-900/20 rounded-lg">
-            <UIcon name="i-heroicons-shopping-cart" class="w-5 h-5 text-orange-600 dark:text-orange-400" />
+          <div class="p-2 bg-orange-50 dark:bg-orange-900/20 rounded-lg" aria-hidden="true">
+            <UIcon name="i-heroicons-shopping-cart" class="w-5 h-5 text-orange-600 dark:text-orange-400" aria-hidden="true" />
           </div>
           <div>
             <p class="text-xs text-gray-500 dark:text-gray-400">Gastos</p>
@@ -48,18 +48,19 @@
       </UCard>
       <UCard>
         <div class="flex items-center gap-3">
-          <div class="p-2 rounded-lg" :class="resumenMes.estado === 'SUPERAVIT' ? 'bg-green-50 dark:bg-green-900/20' : 'bg-red-50 dark:bg-red-900/20'">
+          <div class="p-2 rounded-lg" :class="resumenMes.estado === 'SUPERAVIT' ? 'bg-green-50 dark:bg-green-900/20' : 'bg-red-50 dark:bg-red-900/20'" aria-hidden="true">
             <UIcon
               :name="resumenMes.estado === 'SUPERAVIT' ? 'i-heroicons-check-circle' : 'i-heroicons-exclamation-circle'"
               class="w-5 h-5"
               :class="resumenMes.estado === 'SUPERAVIT' ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'"
+              aria-hidden="true"
             />
           </div>
           <div>
             <p class="text-xs text-gray-500 dark:text-gray-400">Estado</p>
             <p class="text-lg font-bold" :class="resumenMes.estado === 'SUPERAVIT' ? 'text-green-600' : 'text-red-600'">
               {{ fmt(Math.abs(resumenMes.saldo)) }}
-              <span class="text-xs ml-1">{{ resumenMes.estado }}</span>
+              <span class="text-xs ml-1">{{ resumenMes.estado === 'SUPERAVIT' ? 'Superávit' : resumenMes.estado === 'DEFICIT' ? 'Déficit' : 'Equilibrio' }}</span>
             </p>
           </div>
         </div>
@@ -87,8 +88,8 @@
       </div>
     </UCard>
 
-    <div v-if="loading" class="flex justify-center py-12">
-      <UIcon name="i-heroicons-arrow-path" class="w-8 h-8 animate-spin text-primary-500" />
+    <div v-if="loading" class="flex justify-center py-12" role="status" aria-label="Cargando datos">
+      <UIcon name="i-heroicons-arrow-path" class="w-8 h-8 animate-spin text-primary-500" aria-hidden="true" />
     </div>
   </div>
 </template>

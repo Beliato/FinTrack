@@ -7,8 +7,8 @@
       </UButton>
     </div>
 
-    <div v-if="loading" class="flex justify-center py-12">
-      <UIcon name="i-heroicons-arrow-path" class="w-8 h-8 animate-spin text-primary-500" />
+    <div v-if="loading" class="flex justify-center py-12" role="status" aria-label="Cargando presupuestos">
+      <UIcon name="i-heroicons-arrow-path" class="w-8 h-8 animate-spin text-primary-500" aria-hidden="true" />
     </div>
 
     <UAlert

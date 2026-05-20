@@ -9,14 +9,16 @@
 
     <UForm :schema="schema" :state="form" @submit="onSubmit" class="space-y-4">
       <UFormField label="Correo electrónico" name="email">
-        <UInput v-model="form.email" type="email" placeholder="correo@ejemplo.com" icon="i-heroicons-envelope" size="lg" class="w-full" />
+        <UInput v-model="form.email" type="email" placeholder="correo@ejemplo.com" icon="i-heroicons-envelope" size="lg" class="w-full" autocomplete="email" />
       </UFormField>
 
       <UFormField label="Contraseña" name="password">
-        <UInput v-model="form.password" type="password" placeholder="••••••••" icon="i-heroicons-lock-closed" size="lg" class="w-full" />
+        <UInput v-model="form.password" type="password" placeholder="••••••••" icon="i-heroicons-lock-closed" size="lg" class="w-full" autocomplete="current-password" />
       </UFormField>
 
-      <UAlert v-if="error" color="red" icon="i-heroicons-exclamation-circle" :description="error" />
+      <div role="alert" aria-live="assertive" aria-atomic="true">
+        <UAlert v-if="error" color="red" icon="i-heroicons-exclamation-circle" :description="error" />
+      </div>
 
       <UButton type="submit" :loading="loading" block size="lg" class="mt-2">
         Ingresar

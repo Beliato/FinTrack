@@ -23,11 +23,15 @@
       </div>
     </template>
     <template v-else>
+      <label :for="`celda-${rubroId}-${mes}`" class="sr-only">
+        {{ modo === 'presupuesto' ? 'Monto presupuestado' : 'Monto ejecutado' }}, mes {{ mes }}
+      </label>
       <input
+        :id="`celda-${rubroId}-${mes}`"
         ref="inputRef"
         v-model="inputVal"
         type="number"
-        class="w-20 text-right text-xs border border-primary-400 rounded px-1 py-0.5 bg-white dark:bg-gray-900 dark:text-white focus:outline-none"
+        class="w-20 text-right text-xs border border-primary-400 rounded px-1 py-0.5 bg-white dark:bg-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-primary-400"
         @keydown.enter="guardar"
         @keydown.escape="cancelar"
         @blur="guardar"

@@ -8,6 +8,15 @@ export default defineNuxtConfig({
     dirs: [{ path: '~/components', pathPrefix: false }],
   },
 
+  app: {
+    head: {
+      htmlAttrs: { lang: 'es' },
+      meta: [
+        { name: 'description', content: 'FinTrack — Gestión Financiera Personal' },
+      ],
+    },
+  },
+
   runtimeConfig: {
     public: {
       apiBase: process.env.NUXT_PUBLIC_API_BASE || 'http://localhost:8000',

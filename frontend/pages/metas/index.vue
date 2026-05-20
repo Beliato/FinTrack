@@ -5,8 +5,8 @@
       <UButton icon="i-heroicons-plus" size="sm" @click="abrirModalNuevo">Nueva meta</UButton>
     </div>
 
-    <div v-if="loading" class="flex justify-center py-12">
-      <UIcon name="i-heroicons-arrow-path" class="w-8 h-8 animate-spin text-primary-500" />
+    <div v-if="loading" class="flex justify-center py-12" role="status" aria-label="Cargando metas">
+      <UIcon name="i-heroicons-arrow-path" class="w-8 h-8 animate-spin text-primary-500" aria-hidden="true" />
     </div>
 
     <UAlert v-else-if="!metas.length" color="blue" icon="i-heroicons-information-circle" description="No hay metas definidas aún." />
@@ -32,15 +32,15 @@
                   <UBadge :color="meta.tipo_seguimiento === 'CREDITO' ? 'red' : 'blue'" variant="subtle" size="xs">
                     {{ meta.tipo_seguimiento === 'CREDITO' ? 'Crédito' : 'Ahorro' }}
                   </UBadge>
-                  <UButton icon="i-heroicons-pencil" color="gray" variant="ghost" size="xs" @click="abrirModalEditar(meta)" />
-                  <UButton icon="i-heroicons-trash" color="red" variant="ghost" size="xs" @click="confirmarEliminar(meta)" />
+                  <UButton icon="i-heroicons-pencil" color="gray" variant="ghost" size="xs" :aria-label="`Editar meta: ${meta.nombre}`" @click="abrirModalEditar(meta)" />
+                  <UButton icon="i-heroicons-trash" color="red" variant="ghost" size="xs" :aria-label="`Eliminar meta: ${meta.nombre}`" @click="confirmarEliminar(meta)" />
                 </div>
               </div>
 
               <!-- Info -->
               <div class="grid grid-cols-2 gap-2 text-xs text-gray-500 dark:text-gray-400">
-                <span v-if="meta.anio_objetivo">📅 Año {{ meta.anio_objetivo }}</span>
-                <span v-if="meta.valor_objetivo">🎯 {{ formatMoneda(meta.valor_objetivo, meta.moneda) }}</span>
+                <span v-if="meta.anio_objetivo"><span aria-hidden="true">📅 </span>Año {{ meta.anio_objetivo }}</span>
+                <span v-if="meta.valor_objetivo"><span aria-hidden="true">🎯 </span>{{ formatMoneda(meta.valor_objetivo, meta.moneda) }}</span>
                 <span v-if="meta.descripcion" class="col-span-2 text-gray-400 italic truncate">{{ meta.descripcion }}</span>
               </div>
 
@@ -50,7 +50,7 @@
                   <span>Bolsillo: {{ formatMoneda(meta.saldo_bolsillo, meta.moneda) }}</span>
                   <span class="font-medium">{{ procentaje(meta.saldo_bolsillo, meta.valor_objetivo) }}%</span>
                 </div>
-                <UProgress :value="procentaje(meta.saldo_bolsillo, meta.valor_objetivo)" color="primary" />
+                <UProgress :value="procentaje(meta.saldo_bolsillo, meta.valor_objetivo)" color="primary" :aria-label="`Progreso ${meta.nombre}: ${procentaje(meta.saldo_bolsillo, meta.valor_objetivo)}%`" />
               </div>
 
               <!-- Progreso desde rubro del presupuesto -->
@@ -60,7 +60,7 @@
                     <span class="text-gray-500">Acumulado: <span class="font-medium text-green-600 dark:text-green-400">{{ formatMoneda(meta.acumulado_rubro, meta.moneda) }}</span></span>
                     <span class="text-gray-500">{{ procentaje(meta.acumulado_rubro, meta.valor_objetivo) }}%</span>
                   </div>
-                  <UProgress :value="procentaje(meta.acumulado_rubro, meta.valor_objetivo)" color="green" />
+                  <UProgress :value="procentaje(meta.acumulado_rubro, meta.valor_objetivo)" color="green" :aria-label="`Progreso ahorro ${meta.nombre}: ${procentaje(meta.acumulado_rubro, meta.valor_objetivo)}%`" />
                   <p class="text-xs text-gray-400 mt-1">
                     Falta: {{ formatMoneda(Math.max(0, meta.valor_objetivo - meta.acumulado_rubro), meta.moneda) }}
                   </p>
@@ -71,7 +71,7 @@
                     <span class="text-gray-500">Pagado: <span class="font-medium text-blue-600 dark:text-blue-400">{{ formatMoneda(meta.acumulado_rubro, meta.moneda) }}</span></span>
                     <span class="text-gray-500">{{ procentaje(meta.acumulado_rubro, meta.valor_objetivo) }}%</span>
                   </div>
-                  <UProgress :value="procentaje(meta.acumulado_rubro, meta.valor_objetivo)" color="blue" />
+                  <UProgress :value="procentaje(meta.acumulado_rubro, meta.valor_objetivo)" color="blue" :aria-label="`Progreso pago ${meta.nombre}: ${procentaje(meta.acumulado_rubro, meta.valor_objetivo)}%`" />
                   <p class="text-xs text-gray-400 mt-1">
                     Saldo restante: {{ formatMoneda(Math.max(0, meta.valor_objetivo - meta.acumulado_rubro), meta.moneda) }}
                   </p>

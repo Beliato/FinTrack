@@ -1,11 +1,23 @@
 <template>
   <div class="min-h-screen bg-gray-50 dark:bg-gray-950 flex">
+
+    <!-- Skip link (accesibilidad: primer elemento del DOM, visible al recibir foco) -->
+    <a
+      href="#main-content"
+      class="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:px-4 focus:py-2 focus:bg-white focus:text-primary-600 focus:rounded-lg focus:shadow-lg focus:outline-none"
+    >
+      Saltar al contenido principal
+    </a>
+
     <!-- Sidebar -->
-    <aside class="w-64 bg-white dark:bg-gray-900 border-r border-gray-200 dark:border-gray-800 flex flex-col">
+    <aside
+      class="w-64 bg-white dark:bg-gray-900 border-r border-gray-200 dark:border-gray-800 flex flex-col"
+      aria-label="Navegación principal"
+    >
       <!-- Logo -->
-      <div class="h-16 flex items-center px-6 border-b border-gray-200 dark:border-gray-800">
+      <header class="h-16 flex items-center px-6 border-b border-gray-200 dark:border-gray-800">
         <span class="text-xl font-bold text-primary-600 dark:text-primary-400">FinTrack</span>
-      </div>
+      </header>
 
       <!-- Selector de cliente (solo asesor) -->
       <div v-if="auth.isAsesor && clienteActivo" class="px-4 py-3 border-b border-gray-200 dark:border-gray-800">
@@ -28,8 +40,9 @@
               ? 'bg-primary-50 dark:bg-primary-900/20 text-primary-700 dark:text-primary-300'
               : 'text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-gray-900 dark:hover:text-white'
           ]"
+          :aria-current="$route.path.startsWith(item.to) ? 'page' : undefined"
         >
-          <UIcon :name="item.icon" class="w-5 h-5 flex-shrink-0" />
+          <UIcon :name="item.icon" class="w-5 h-5 flex-shrink-0" aria-hidden="true" />
           {{ item.label }}
         </NuxtLink>
 
@@ -43,28 +56,36 @@
                 ? 'bg-primary-50 dark:bg-primary-900/20 text-primary-700 dark:text-primary-300'
                 : 'text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800'
             ]"
+            :aria-current="$route.path.startsWith('/admin') ? 'page' : undefined"
           >
-            <UIcon name="i-heroicons-users" class="w-5 h-5 flex-shrink-0" />
+            <UIcon name="i-heroicons-users" class="w-5 h-5 flex-shrink-0" aria-hidden="true" />
             Mis clientes
           </NuxtLink>
         </div>
       </nav>
 
       <!-- Footer: usuario -->
-      <div class="p-4 border-t border-gray-200 dark:border-gray-800">
+      <footer class="p-4 border-t border-gray-200 dark:border-gray-800">
         <div class="flex items-center gap-3">
           <UAvatar :alt="auth.usuario?.nombre" size="sm" />
           <div class="flex-1 min-w-0">
             <p class="text-sm font-medium text-gray-900 dark:text-white truncate">{{ auth.usuario?.nombre }}</p>
             <p class="text-xs text-gray-500 dark:text-gray-400 truncate">{{ auth.usuario?.rol }}</p>
           </div>
-          <UButton icon="i-heroicons-arrow-right-on-rectangle" variant="ghost" color="gray" size="xs" @click="auth.logout()" />
+          <UButton
+            icon="i-heroicons-arrow-right-on-rectangle"
+            variant="ghost"
+            color="gray"
+            size="xs"
+            aria-label="Cerrar sesión"
+            @click="auth.logout()"
+          />
         </div>
-      </div>
+      </footer>
     </aside>
 
     <!-- Main content -->
-    <main class="flex-1 overflow-y-auto">
+    <main id="main-content" class="flex-1 overflow-y-auto">
       <slot />
     </main>
   </div>
@@ -74,7 +95,6 @@
 const auth = useAuthStore()
 const clienteStore = useClienteStore()
 const clienteActivo = computed(() => clienteStore.clienteActivo)
-const route = useRoute()
 
 const navItems = [
   { to: '/dashboard', label: 'Dashboard', icon: 'i-heroicons-chart-bar' },

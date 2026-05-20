@@ -5,8 +5,8 @@
       <UButton icon="i-heroicons-plus" size="sm" @click="modalNuevo = true">Agregar préstamo</UButton>
     </div>
 
-    <div v-if="loading" class="flex justify-center py-12">
-      <UIcon name="i-heroicons-arrow-path" class="w-8 h-8 animate-spin text-primary-500" />
+    <div v-if="loading" class="flex justify-center py-12" role="status" aria-label="Cargando préstamos">
+      <UIcon name="i-heroicons-arrow-path" class="w-8 h-8 animate-spin text-primary-500" aria-hidden="true" />
     </div>
 
     <div v-else class="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -34,7 +34,7 @@
               <p class="font-semibold text-gray-700 dark:text-gray-300">{{ p.cuotas_pagadas }} / {{ p.cuotas_totales }}</p>
             </div>
           </div>
-          <UProgress v-if="p.cuotas_pagadas != null && p.cuotas_totales" :value="(p.cuotas_pagadas / p.cuotas_totales) * 100" />
+          <UProgress v-if="p.cuotas_pagadas != null && p.cuotas_totales" :value="(p.cuotas_pagadas / p.cuotas_totales) * 100" :aria-label="`${p.nombre}: ${p.cuotas_pagadas} de ${p.cuotas_totales} cuotas pagadas`" />
         </div>
       </UCard>
     </div>

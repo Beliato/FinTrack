@@ -5,26 +5,32 @@
       <UButton icon="i-heroicons-plus" size="sm" @click="modalNuevo = true">Nuevo cliente</UButton>
     </div>
 
-    <div v-if="loading" class="flex justify-center py-12">
-      <UIcon name="i-heroicons-arrow-path" class="w-8 h-8 animate-spin text-primary-500" />
+    <div v-if="loading" class="flex justify-center py-12" role="status" aria-label="Cargando clientes">
+      <UIcon name="i-heroicons-arrow-path" class="w-8 h-8 animate-spin text-primary-500" aria-hidden="true" />
     </div>
 
     <div v-else class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
       <UCard
         v-for="c in clientes"
         :key="c.id"
-        class="hover:shadow-md transition-shadow cursor-pointer"
+        class="hover:shadow-md transition-shadow cursor-pointer focus-within:ring-2 focus-within:ring-primary-400"
         @click="seleccionar(c)"
       >
-        <div class="flex items-center gap-3">
+        <button
+          class="flex items-center gap-3 w-full text-left focus:outline-none"
+          :aria-label="`Seleccionar cliente: ${c.nombre}`"
+          @click.stop="seleccionar(c)"
+          @keydown.enter="seleccionar(c)"
+          @keydown.space.prevent="seleccionar(c)"
+        >
           <UAvatar :alt="c.nombre" size="md" />
           <div class="flex-1 min-w-0">
             <p class="text-sm font-semibold text-gray-900 dark:text-white truncate">{{ c.nombre }}</p>
             <p class="text-xs text-gray-500 dark:text-gray-400 truncate">{{ c.email }}</p>
             <p v-if="c.pais" class="text-xs text-gray-400 dark:text-gray-500">{{ c.pais }}</p>
           </div>
-          <UIcon name="i-heroicons-chevron-right" class="w-4 h-4 text-gray-300" />
-        </div>
+          <UIcon name="i-heroicons-chevron-right" class="w-4 h-4 text-gray-300" aria-hidden="true" />
+        </button>
       </UCard>
     </div>
 

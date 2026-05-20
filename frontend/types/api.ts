@@ -83,6 +83,13 @@ export interface MovimientoPresupuesto {
   fecha: string
 }
 
+export interface MovimientosPaginados {
+  items: MovimientoPresupuesto[]
+  total: number
+  pagina: number
+  total_paginas: number
+}
+
 export interface Bolsillo {
   id: number
   nombre: string

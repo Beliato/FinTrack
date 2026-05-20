@@ -116,3 +116,10 @@ class MovimientoOut(BaseModel):
     fecha: date
 
     model_config = {"from_attributes": True}
+
+
+class MovimientosPaginados(BaseModel):
+    items: list[MovimientoOut]
+    total: int
+    pagina: int
+    total_paginas: int

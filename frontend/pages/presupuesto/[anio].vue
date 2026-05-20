@@ -53,8 +53,10 @@
       description="Tienes cambios pendientes. Cada celda se guarda automáticamente al confirmar o al hacer clic fuera. Si ves este mensaje, verifica que todos los valores se guardaron correctamente."
     />
 
-    <div v-if="loading" class="flex justify-center py-12" role="status" aria-label="Cargando presupuesto">
-      <UIcon name="i-heroicons-arrow-path" class="w-8 h-8 animate-spin text-primary-500" aria-hidden="true" />
+    <div v-if="loading" class="space-y-4">
+      <UCard v-for="i in 3" :key="i">
+        <SkeletonTabla :filas="4" :anchos="['30%', '12%', '12%', '12%', '12%', '12%', '12%']" label="Cargando categoría del presupuesto" />
+      </UCard>
     </div>
 
     <UAlert v-else-if="error" color="red" :description="error" />
@@ -208,22 +210,39 @@
       <!-- Tabla de movimientos -->
       <UCard v-if="!modoEdicion">
         <template #header>
-          <div class="flex items-center justify-between">
-            <h2 class="text-sm font-semibold text-gray-700 dark:text-gray-300">
-              Movimientos registrados
-              <span v-if="mesSeleccionado" class="ml-1 font-normal text-gray-500">— {{ MESES_CORTOS[mesSeleccionado - 1] }}</span>
-            </h2>
-            <UBadge v-if="movimientosFiltrados.length" color="gray" variant="subtle">
-              {{ movimientosFiltrados.length }}
-            </UBadge>
+          <div class="space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <h2 class="text-sm font-semibold text-gray-700 dark:text-gray-300">
+                Movimientos registrados
+                <span v-if="mesSeleccionado" class="ml-1 font-normal text-gray-500">— {{ MESES_CORTOS[mesSeleccionado - 1] }}</span>
+              </h2>
+              <div class="flex items-center gap-2">
+                <UBadge v-if="movimientosPaginados" color="gray" variant="subtle">{{ movimientosPaginados.total }}</UBadge>
+                <UButton
+                  icon="i-heroicons-arrow-down-tray"
+                  color="gray"
+                  variant="ghost"
+                  size="xs"
+                  :aria-label="`Exportar movimientos a CSV`"
+                  @click="exportarCSV"
+                >CSV</UButton>
+              </div>
+            </div>
+            <UInput
+              v-model="busqueda"
+              icon="i-heroicons-magnifying-glass"
+              placeholder="Buscar por descripción..."
+              size="sm"
+              :loading="loadingMovimientos"
+            />
           </div>
         </template>
 
         <div v-if="loadingMovimientos" class="flex justify-center py-6" role="status" aria-label="Cargando movimientos">
           <UIcon name="i-heroicons-arrow-path" class="w-5 h-5 animate-spin text-gray-400" aria-hidden="true" />
         </div>
-        <p v-else-if="movimientosFiltrados.length === 0" class="text-sm text-gray-400 text-center py-6">
-          No hay movimientos{{ mesSeleccionado ? ' para este mes' : '' }}. Usa "Agregar gasto / ingreso" para registrar uno.
+        <p v-else-if="!movimientosPaginados?.items.length" class="text-sm text-gray-400 text-center py-6">
+          No hay movimientos{{ mesSeleccionado ? ' para este mes' : '' }}{{ busqueda ? ' con esa descripción' : '. Usa "Agregar gasto / ingreso" para registrar uno.' }}
         </p>
         <div v-else class="overflow-x-auto">
           <table class="w-full text-xs">
@@ -240,7 +259,7 @@
             </thead>
             <tbody>
               <tr
-                v-for="mov in movimientosFiltrados"
+                v-for="mov in movimientosPaginados!.items"
                 :key="mov.id"
                 class="group border-b border-gray-100 dark:border-gray-800 hover:bg-gray-50 dark:hover:bg-gray-800/50"
               >
@@ -278,6 +297,10 @@
             </tbody>
           </table>
         </div>
+
+        <div v-if="movimientosPaginados && movimientosPaginados.total_paginas > 1" class="flex justify-center pt-4">
+          <UPagination v-model="paginaMovimientos" :total="movimientosPaginados.total_paginas" :ui="{ wrapper: 'flex gap-1' }" />
+        </div>
       </UCard>
     </template>
 
@@ -303,7 +326,7 @@
 </template>
 
 <script setup lang="ts">
-import type { MovimientoPresupuesto, Presupuesto, ResumenAnual, Rubro, ValorMensual } from '~/types/api'
+import type { MovimientoPresupuesto, MovimientosPaginados, Presupuesto, ResumenAnual, Rubro, ValorMensual } from '~/types/api'
 
 const route = useRoute()
 const anio = Number(route.params.anio)
@@ -328,9 +351,11 @@ const modalEdicionAbierto = ref(false)
 const movimientoEditando = ref<MovimientoPresupuesto | null>(null)
 const mesSeleccionado = ref<number | null>(null)
 
-// Movimientos
-const movimientos = ref<MovimientoPresupuesto[]>([])
+// Movimientos con paginación y búsqueda
+const movimientosPaginados = ref<MovimientosPaginados | null>(null)
 const loadingMovimientos = ref(false)
+const busqueda = ref('')
+const paginaMovimientos = ref(1)
 let clienteIdActual = 0
 
 // Estado para agregar rubros
@@ -374,16 +399,17 @@ const mesesVisibles = computed(() =>
   mesSeleccionado.value ? [mesSeleccionado.value] : Array.from({ length: 12 }, (_, i) => i + 1)
 )
 
-const movimientosFiltrados = computed(() =>
-  mesSeleccionado.value
-    ? movimientos.value.filter(m => m.mes === mesSeleccionado.value)
-    : movimientos.value
-)
-
 async function cargarMovimientos() {
+  if (!clienteIdActual) return
   loadingMovimientos.value = true
   try {
-    movimientos.value = await get<MovimientoPresupuesto[]>(`/presupuesto/${clienteIdActual}/${anio}/movimientos`)
+    const params = new URLSearchParams()
+    if (mesSeleccionado.value) params.set('mes', String(mesSeleccionado.value))
+    if (busqueda.value.trim()) params.set('search', busqueda.value.trim())
+    params.set('pagina', String(paginaMovimientos.value))
+    movimientosPaginados.value = await get<MovimientosPaginados>(
+      `/presupuesto/${clienteIdActual}/${anio}/movimientos?${params}`
+    )
   } finally {
     loadingMovimientos.value = false
   }
@@ -399,64 +425,83 @@ watch(modalEdicionAbierto, (v) => {
 })
 
 function onMovimientoActualizado(actualizado: MovimientoPresupuesto) {
-  const idx = movimientos.value.findIndex(m => m.id === actualizado.id)
-  if (idx !== -1) {
-    const viejo = movimientos.value[idx]
-    movimientos.value[idx] = actualizado
-    // Recalcular ejecutado para los rubros/meses afectados en memoria
-    const parejas = new Set([
-      `${viejo.rubro_id}:${viejo.mes}`,
-      `${actualizado.rubro_id}:${actualizado.mes}`,
-    ])
-    for (const clave of parejas) {
-      const [rubroId, mes] = clave.split(':').map(Number)
-      const total = movimientos.value
-        .filter(m => m.rubro_id === rubroId && m.mes === mes)
-        .reduce((sum, m) => sum + m.monto, 0)
-      const rub = presupuesto.value?.categorias.flatMap(c => c.rubros).find(r => r.id === rubroId)
-      if (rub) {
-        const val = rub.valores.find(v => v.mes === mes)
-        if (val) val.ejecutado = total || null
-        else if (total) rub.valores.push({ mes, presupuestado: null, ejecutado: total })
+  const items = movimientosPaginados.value?.items
+  if (items) {
+    const idx = items.findIndex(m => m.id === actualizado.id)
+    if (idx !== -1) {
+      const viejo = items[idx]
+      items[idx] = actualizado
+      const parejas = new Set([
+        `${viejo.rubro_id}:${viejo.mes}`,
+        `${actualizado.rubro_id}:${actualizado.mes}`,
+      ])
+      for (const clave of parejas) {
+        const [rubroId, mes] = clave.split(':').map(Number)
+        const total = items
+          .filter(m => m.rubro_id === rubroId && m.mes === mes)
+          .reduce((sum, m) => sum + m.monto, 0)
+        const rub = presupuesto.value?.categorias.flatMap(c => c.rubros).find(r => r.id === rubroId)
+        if (rub) {
+          const val = rub.valores.find(v => v.mes === mes)
+          if (val) val.ejecutado = total || null
+          else if (total) rub.valores.push({ mes, presupuestado: null, ejecutado: total })
+        }
       }
     }
   }
 }
 
 function onMovimientoCreado(mov: MovimientoPresupuesto & { categoria_id: number }) {
-  // Añadir al inicio de la lista
-  movimientos.value.unshift(mov)
-  // Actualizar el valor ejecutado en memoria
-  const rub = presupuesto.value?.categorias
-    .flatMap(c => c.rubros)
-    .find(r => r.id === mov.rubro_id)
+  // Actualizar el valor ejecutado en la tabla del presupuesto
+  const rub = presupuesto.value?.categorias.flatMap(c => c.rubros).find(r => r.id === mov.rubro_id)
   if (rub) {
-    // Sumar el nuevo monto a los movimientos del mismo mes
-    const totalMes = movimientos.value
+    const currentItems = movimientosPaginados.value?.items ?? []
+    const totalMes = [...currentItems, mov]
       .filter(m => m.rubro_id === mov.rubro_id && m.mes === mov.mes)
       .reduce((sum, m) => sum + m.monto, 0)
     const val = rub.valores.find(v => v.mes === mov.mes)
     if (val) val.ejecutado = totalMes
     else rub.valores.push({ mes: mov.mes, presupuestado: null, ejecutado: totalMes })
   }
+  // Recargar lista con la página 1
+  paginaMovimientos.value = 1
+  cargarMovimientos()
 }
 
 async function eliminarMovimiento(mov: MovimientoPresupuesto) {
   const desc = mov.descripcion ? `"${mov.descripcion}"` : `del ${mov.fecha}`
   if (!await confirmEliminar(`el movimiento ${desc}`)) return
   await del(`/presupuesto/movimiento/${mov.id}`)
-  movimientos.value = movimientos.value.filter(m => m.id !== mov.id)
-  // Recalcular ejecutado en memoria
-  const rub = presupuesto.value?.categorias
-    .flatMap(c => c.rubros)
-    .find(r => r.id === mov.rubro_id)
+  // Actualizar ejecutado en la tabla del presupuesto
+  const rub = presupuesto.value?.categorias.flatMap(c => c.rubros).find(r => r.id === mov.rubro_id)
   if (rub) {
-    const totalMes = movimientos.value
+    const itemsSinEste = (movimientosPaginados.value?.items ?? []).filter(m => m.id !== mov.id)
+    const totalMes = itemsSinEste
       .filter(m => m.rubro_id === mov.rubro_id && m.mes === mov.mes)
       .reduce((sum, m) => sum + m.monto, 0)
     const val = rub.valores.find(v => v.mes === mov.mes)
     if (val) val.ejecutado = totalMes || null
   }
+  await cargarMovimientos()
+}
+
+async function exportarCSV() {
+  const config = useRuntimeConfig()
+  const token = useCookie<string | null>('ft_token')
+  const params = new URLSearchParams()
+  if (mesSeleccionado.value) params.set('mes', String(mesSeleccionado.value))
+  const res = await fetch(
+    `${config.public.apiBase}/presupuesto/${clienteIdActual}/${anio}/movimientos/csv?${params}`,
+    { headers: token.value ? { Authorization: `Bearer ${token.value}` } : {} }
+  )
+  if (!res.ok) return
+  const blob = await res.blob()
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `movimientos_${anio}${mesSeleccionado.value ? `_mes${mesSeleccionado.value}` : ''}.csv`
+  a.click()
+  URL.revokeObjectURL(url)
 }
 
 async function actualizarEjecucion(rubroId: number, mes: number, ejecutado: number | null) {
@@ -532,6 +577,23 @@ onMounted(async () => {
   const cid = await resolverClienteId()
   if (cid) await cargar(cid)
   else { error.value = 'Selecciona un cliente primero'; loading.value = false }
+})
+
+// Watch: búsqueda con debounce de 300ms
+let busquedaTimer: ReturnType<typeof setTimeout> | null = null
+watch(busqueda, () => {
+  if (busquedaTimer) clearTimeout(busquedaTimer)
+  busquedaTimer = setTimeout(() => {
+    paginaMovimientos.value = 1
+    cargarMovimientos()
+  }, 300)
+})
+
+// Watch: cambio de página o mes
+watch(paginaMovimientos, cargarMovimientos)
+watch(mesSeleccionado, () => {
+  paginaMovimientos.value = 1
+  cargarMovimientos()
 })
 
 // Advertir al salir si hay una operación de guardado en curso

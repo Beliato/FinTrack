@@ -1,6 +1,9 @@
+import csv
+import io
 from datetime import date
 
-from fastapi import APIRouter, Depends, HTTPException, Path
+from fastapi import APIRouter, Depends, HTTPException, Path, Query
+from fastapi.responses import StreamingResponse
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
@@ -12,7 +15,7 @@ from app.models.presupuesto import (
 )
 from app.models.usuario import Usuario
 from app.schemas.presupuesto import (
-    MovimientoCreate, MovimientoOut, MovimientoUpdate,
+    MovimientoCreate, MovimientoOut, MovimientosPaginados, MovimientoUpdate,
     PresupuestoCreate, PresupuestoOut, ResumenAnual, ResumenMensual,
     RubroCreate, RubroOut, ValorMensualUpdate, ValorPresupuestadoUpdate,
 )
@@ -263,27 +266,64 @@ def crear_movimiento(
     return mov
 
 
-@router.get("/{cliente_id}/{anio}/movimientos", response_model=list[MovimientoOut])
-def listar_movimientos(
-    cliente_id: int,
-    anio: int,
-    mes: int | None = None,
-    current_user: Usuario = Depends(get_current_user),
-    db: Session = Depends(get_db),
-):
-    check_acceso_cliente(cliente_id, current_user, db)
+def _rubro_ids_de_presupuesto(cliente_id: int, anio: int, db: Session) -> list[int]:
     presupuesto = db.query(Presupuesto).filter(
         Presupuesto.cliente_id == cliente_id,
         Presupuesto.anio == anio,
     ).first()
     if not presupuesto:
         raise HTTPException(status_code=404, detail="Presupuesto no encontrado")
+    return [r.id for cat in presupuesto.categorias for r in cat.rubros]
 
-    rubro_ids = [
-        r.id
-        for cat in presupuesto.categorias
-        for r in cat.rubros
-    ]
+
+@router.get("/{cliente_id}/{anio}/movimientos", response_model=MovimientosPaginados)
+def listar_movimientos(
+    cliente_id: int,
+    anio: int,
+    mes: int | None = Query(default=None, ge=1, le=12),
+    search: str | None = Query(default=None, max_length=100),
+    pagina: int = Query(default=1, ge=1),
+    limite: int = Query(default=50, ge=1, le=200),
+    current_user: Usuario = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    check_acceso_cliente(cliente_id, current_user, db)
+    rubro_ids = _rubro_ids_de_presupuesto(cliente_id, anio, db)
+
+    q = db.query(MovimientoPresupuesto).filter(
+        MovimientoPresupuesto.rubro_id.in_(rubro_ids)
+    )
+    if mes is not None:
+        q = q.filter(MovimientoPresupuesto.mes == mes)
+    if search:
+        q = q.filter(MovimientoPresupuesto.descripcion.ilike(f"%{search}%"))
+
+    total = q.count()
+    items = (
+        q.order_by(MovimientoPresupuesto.fecha.desc(), MovimientoPresupuesto.id.desc())
+        .offset((pagina - 1) * limite)
+        .limit(limite)
+        .all()
+    )
+    import math
+    return MovimientosPaginados(
+        items=items,
+        total=total,
+        pagina=pagina,
+        total_paginas=max(1, math.ceil(total / limite)),
+    )
+
+
+@router.get("/{cliente_id}/{anio}/movimientos/csv")
+def exportar_movimientos_csv(
+    cliente_id: int,
+    anio: int,
+    mes: int | None = Query(default=None, ge=1, le=12),
+    current_user: Usuario = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    check_acceso_cliente(cliente_id, current_user, db)
+    rubro_ids = _rubro_ids_de_presupuesto(cliente_id, anio, db)
 
     q = db.query(MovimientoPresupuesto).filter(
         MovimientoPresupuesto.rubro_id.in_(rubro_ids)
@@ -291,7 +331,21 @@ def listar_movimientos(
     if mes is not None:
         q = q.filter(MovimientoPresupuesto.mes == mes)
 
-    return q.order_by(MovimientoPresupuesto.fecha.desc(), MovimientoPresupuesto.id.desc()).all()
+    movimientos = q.order_by(MovimientoPresupuesto.fecha.desc()).all()
+
+    output = io.StringIO()
+    writer = csv.writer(output)
+    writer.writerow(["id", "fecha", "mes", "tipo", "monto", "descripcion", "rubro_id"])
+    for m in movimientos:
+        writer.writerow([m.id, m.fecha, m.mes, m.tipo, m.monto, m.descripcion or "", m.rubro_id])
+
+    output.seek(0)
+    filename = f"movimientos_{anio}{f'_mes{mes}' if mes else ''}.csv"
+    return StreamingResponse(
+        iter([output.getvalue()]),
+        media_type="text/csv",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
 
 
 @router.patch("/movimiento/{movimiento_id}", response_model=MovimientoOut)

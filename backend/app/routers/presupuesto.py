@@ -1,13 +1,13 @@
 from datetime import date
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Path
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.deps import check_acceso_cliente, get_current_user
 from app.models.presupuesto import (
-    CategoriaPresupuesto, MovimientoPresupuesto, NombreCategoria,
+    CategoriaPresupuesto, MovimientoPresupuesto,
     Presupuesto, RubroPresupuesto, ValorMensual
 )
 from app.models.usuario import Usuario
@@ -16,11 +16,11 @@ from app.schemas.presupuesto import (
     PresupuestoCreate, PresupuestoOut, ResumenAnual, ResumenMensual,
     RubroCreate, RubroOut, ValorMensualUpdate, ValorPresupuestadoUpdate,
 )
+from app.services.presupuesto_service import (
+    CATEGORIAS_AHORRO, CATEGORIAS_INGRESO, calcular_resumen_anual,
+)
 
 router = APIRouter(prefix="/presupuesto", tags=["presupuesto"])
-
-CATEGORIAS_INGRESO = {NombreCategoria.INGRESOS}
-CATEGORIAS_AHORRO = {NombreCategoria.AHORROS_PROVISIONES}
 
 
 # ── Helpers de ownership ──────────────────────────────────────────────────────
@@ -144,8 +144,8 @@ def crear_o_actualizar_presupuesto(
 @router.patch("/ejecucion/{rubro_id}/{mes}", response_model=dict)
 def actualizar_ejecucion(
     rubro_id: int,
-    mes: int,
-    body: ValorMensualUpdate,
+    mes: int = Path(ge=1, le=12),
+    body: ValorMensualUpdate = ...,
     current_user: Usuario = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -168,8 +168,8 @@ def actualizar_ejecucion(
 @router.patch("/presupuestado/{rubro_id}/{mes}", response_model=dict)
 def actualizar_presupuestado(
     rubro_id: int,
-    mes: int,
-    body: ValorPresupuestadoUpdate,
+    mes: int = Path(ge=1, le=12),
+    body: ValorPresupuestadoUpdate = ...,
     current_user: Usuario = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -378,35 +378,4 @@ def resumen_anual(
     if not presupuesto:
         raise HTTPException(status_code=404, detail="Presupuesto no encontrado")
 
-    meses = []
-    for mes in range(1, 13):
-        total_ingresos = 0.0
-        total_ahorros = 0.0
-        total_gastos = 0.0
-
-        for cat in presupuesto.categorias:
-            total_cat = sum(
-                float(v.ejecutado or v.presupuestado or 0)
-                for r in cat.rubros
-                for v in r.valores
-                if v.mes == mes
-            )
-            if cat.nombre in CATEGORIAS_INGRESO:
-                total_ingresos += total_cat
-            elif cat.nombre in CATEGORIAS_AHORRO:
-                total_ahorros += total_cat
-            else:
-                total_gastos += total_cat
-
-        saldo = total_ingresos - total_ahorros - total_gastos
-        estado = "SUPERAVIT" if saldo > 0 else ("DEFICIT" if saldo < 0 else "EQUILIBRIO")
-        meses.append(ResumenMensual(
-            mes=mes,
-            total_ingresos=total_ingresos,
-            total_ahorros=total_ahorros,
-            total_gastos=total_gastos,
-            saldo=saldo,
-            estado=estado,
-        ))
-
-    return ResumenAnual(anio=anio, moneda=presupuesto.moneda, meses=meses)
+    return calcular_resumen_anual(presupuesto)

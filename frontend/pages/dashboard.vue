@@ -99,13 +99,24 @@
         color="blue"
         icon="i-heroicons-document-plus"
         title="Sin presupuesto para este año"
-        description="Este cliente no tiene un presupuesto creado para el año seleccionado."
       >
         <template #description>
-          <p class="mb-2">No hay presupuesto para {{ anioSeleccionado }}.</p>
-          <NuxtLink to="/presupuesto" class="text-sm font-medium text-primary-600 hover:underline">
-            Crear presupuesto →
-          </NuxtLink>
+          <p class="mb-3 text-sm">No hay presupuesto para <strong>{{ anioSeleccionado }}</strong>. Podés crear uno desde cero o usar una plantilla con las categorías típicas ya incluidas.</p>
+          <div class="flex flex-wrap gap-2">
+            <UButton
+              size="xs"
+              icon="i-heroicons-sparkles"
+              :loading="creandoPlantilla"
+              @click="crearDesidePlantilla"
+            >
+              Crear desde plantilla
+            </UButton>
+            <NuxtLink to="/presupuesto">
+              <UButton size="xs" color="gray" variant="outline" icon="i-heroicons-document">
+                Presupuesto vacío
+              </UButton>
+            </NuxtLink>
+          </div>
         </template>
       </UAlert>
       <UAlert
@@ -141,7 +152,7 @@
 <script setup lang="ts">
 import type { ResumenAnual, ResumenMensual, Bolsillo } from '~/types/api'
 
-const { get } = useApi()
+const { get, post } = useApi()
 const { formatMoneda } = useCurrency()
 
 const anioActual = new Date().getFullYear()
@@ -156,6 +167,7 @@ const mesesOptions = useMeses().MESES_COMPLETOS.map((m, i) => ({ label: m, value
 const { resolver: resolverClienteId } = useClienteId()
 
 const loading = ref(true)
+const creandoPlantilla = ref(false)
 const resumenAnual = ref<ResumenAnual | null>(null)
 const bolsillos = ref<Bolsillo[]>([])
 const errorEstado = ref<'sin-presupuesto' | 'sin-cliente' | 'acceso-denegado' | 'conexion' | null>(null)
@@ -198,6 +210,20 @@ async function cargarDatos(cid: number) {
 
 async function reintentar() {
   if (clienteIdActual) await cargarDatos(clienteIdActual)
+}
+
+async function crearDesidePlantilla() {
+  if (!clienteIdActual) return
+  creandoPlantilla.value = true
+  try {
+    await post(`/presupuesto/${clienteIdActual}/${anioSeleccionado.value}/desde-plantilla?moneda=CRC`, {})
+    await navigateTo(`/presupuesto/${anioSeleccionado.value}`)
+  } catch {
+    // Si ya existe, navegar igual
+    await navigateTo(`/presupuesto/${anioSeleccionado.value}`)
+  } finally {
+    creandoPlantilla.value = false
+  }
 }
 
 watch(anioSeleccionado, async () => {

@@ -19,8 +19,9 @@ from app.schemas.presupuesto import (
     PresupuestoCreate, PresupuestoOut, ResumenAnual, ResumenMensual,
     RubroCreate, RubroOut, ValorMensualUpdate, ValorPresupuestadoUpdate,
 )
+from app.models.usuario import Moneda
 from app.services.presupuesto_service import (
-    CATEGORIAS_AHORRO, CATEGORIAS_INGRESO, calcular_resumen_anual,
+    CATEGORIAS_AHORRO, CATEGORIAS_INGRESO, PLANTILLA_PRESUPUESTO, calcular_resumen_anual,
 )
 
 router = APIRouter(prefix="/presupuesto", tags=["presupuesto"])
@@ -138,6 +139,44 @@ def crear_o_actualizar_presupuesto(
                     presupuestado=val.presupuestado,
                     ejecutado=val.ejecutado,
                 ))
+
+    db.commit()
+    db.refresh(presupuesto)
+    return presupuesto
+
+
+@router.post("/{cliente_id}/{anio}/desde-plantilla", response_model=PresupuestoOut, status_code=201)
+def crear_desde_plantilla(
+    cliente_id: int,
+    anio: int,
+    moneda: Moneda = Query(default=Moneda.CRC),
+    current_user: Usuario = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Crea un presupuesto con categorías y rubros predefinidos como punto de partida."""
+    check_acceso_cliente(cliente_id, current_user, db)
+
+    existente = db.query(Presupuesto).filter(
+        Presupuesto.cliente_id == cliente_id,
+        Presupuesto.anio == anio,
+    ).first()
+    if existente:
+        raise HTTPException(status_code=409, detail=f"Ya existe un presupuesto para {anio}")
+
+    presupuesto = Presupuesto(cliente_id=cliente_id, anio=anio, moneda=moneda)
+    db.add(presupuesto)
+    db.flush()
+
+    for orden_cat, (nombre_cat, rubros) in enumerate(PLANTILLA_PRESUPUESTO):
+        cat = CategoriaPresupuesto(
+            presupuesto_id=presupuesto.id,
+            nombre=nombre_cat,
+            orden=orden_cat,
+        )
+        db.add(cat)
+        db.flush()
+        for orden_rub, nombre_rub in enumerate(rubros):
+            db.add(RubroPresupuesto(categoria_id=cat.id, nombre=nombre_rub, orden=orden_rub))
 
     db.commit()
     db.refresh(presupuesto)

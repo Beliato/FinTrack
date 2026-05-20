@@ -48,7 +48,7 @@
         <template #header>
           <h3 class="font-semibold">Crear presupuesto</h3>
         </template>
-        <div class="space-y-3">
+        <div class="space-y-4">
           <UFormGroup label="Año">
             <UInput v-model.number="formNuevo.anio" type="number" :placeholder="String(new Date().getFullYear())" class="w-full" />
           </UFormGroup>
@@ -59,6 +59,37 @@
               class="w-full"
             />
           </UFormGroup>
+
+          <!-- Toggle vacío / plantilla -->
+          <div class="grid grid-cols-2 gap-2 pt-1">
+            <button
+              class="flex flex-col items-center gap-1.5 p-3 rounded-lg border-2 transition-colors text-sm"
+              :class="!formNuevo.usarPlantilla
+                ? 'border-primary-500 bg-primary-50 dark:bg-primary-900/20 text-primary-700 dark:text-primary-300'
+                : 'border-gray-200 dark:border-gray-700 text-gray-500 hover:border-gray-300'"
+              @click="formNuevo.usarPlantilla = false"
+            >
+              <UIcon name="i-heroicons-document" class="w-5 h-5" />
+              <span class="font-medium">Vacío</span>
+              <span class="text-xs opacity-70">Agrego los rubros yo</span>
+            </button>
+            <button
+              class="flex flex-col items-center gap-1.5 p-3 rounded-lg border-2 transition-colors text-sm"
+              :class="formNuevo.usarPlantilla
+                ? 'border-primary-500 bg-primary-50 dark:bg-primary-900/20 text-primary-700 dark:text-primary-300'
+                : 'border-gray-200 dark:border-gray-700 text-gray-500 hover:border-gray-300'"
+              @click="formNuevo.usarPlantilla = true"
+            >
+              <UIcon name="i-heroicons-sparkles" class="w-5 h-5" />
+              <span class="font-medium">Desde plantilla</span>
+              <span class="text-xs opacity-70">Rubros típicos ya incluidos</span>
+            </button>
+          </div>
+
+          <p v-if="formNuevo.usarPlantilla" class="text-xs text-gray-500 dark:text-gray-400 bg-gray-50 dark:bg-gray-800 rounded-lg p-3">
+            Se crearán las 13 categorías con rubros predefinidos (ingresos, vivienda, servicios, alimentación, etc.).
+            Podés editar, agregar o eliminar cualquier rubro después.
+          </p>
         </div>
         <template #footer>
           <div class="flex justify-end gap-2">
@@ -76,7 +107,7 @@
 <script setup lang="ts">
 import type { Moneda, Presupuesto } from '~/types/api'
 
-const { get, put } = useApi()
+const { get, put, post } = useApi()
 const { resolver: resolverClienteId } = useClienteId()
 
 const loading = ref(true)
@@ -88,6 +119,7 @@ const creando = ref(false)
 const formNuevo = reactive({
   anio: new Date().getFullYear(),
   moneda: 'CRC' as Moneda,
+  usarPlantilla: true,
 })
 
 async function cargar() {
@@ -102,11 +134,19 @@ async function crearPresupuesto() {
   if (!formNuevo.anio) return
   creando.value = true
   try {
-    const nuevo = await put<Presupuesto>(`/presupuesto/${clienteId.value}/${formNuevo.anio}`, {
-      anio: formNuevo.anio,
-      moneda: formNuevo.moneda,
-      categorias: [],
-    })
+    let nuevo: Presupuesto
+    if (formNuevo.usarPlantilla) {
+      nuevo = await post<Presupuesto>(
+        `/presupuesto/${clienteId.value}/${formNuevo.anio}/desde-plantilla?moneda=${formNuevo.moneda}`,
+        {}
+      )
+    } else {
+      nuevo = await put<Presupuesto>(`/presupuesto/${clienteId.value}/${formNuevo.anio}`, {
+        anio: formNuevo.anio,
+        moneda: formNuevo.moneda,
+        categorias: [],
+      })
+    }
     presupuestos.value.unshift(nuevo)
     presupuestos.value.sort((a, b) => b.anio - a.anio)
     modalNuevo.value = false

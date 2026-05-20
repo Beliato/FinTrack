@@ -6,10 +6,9 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.core.deps import get_current_user
-from app.models.cliente import Cliente
+from app.core.deps import check_acceso_cliente, get_current_user
 from app.models.presupuesto import Presupuesto
-from app.models.usuario import Rol, Usuario
+from app.models.usuario import Usuario
 
 router = APIRouter(prefix="/prediccion", tags=["prediccion"])
 
@@ -128,11 +127,7 @@ def obtener_prediccion(
     current_user: Usuario = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    cliente = db.query(Cliente).filter(Cliente.id == cliente_id).first()
-    if not cliente:
-        raise HTTPException(404, "Cliente no encontrado")
-    if current_user.rol == Rol.CLIENTE and cliente.usuario_id != current_user.id:
-        raise HTTPException(403, "Acceso denegado")
+    check_acceso_cliente(cliente_id, current_user, db)
 
     presupuestos = (
         db.query(Presupuesto)

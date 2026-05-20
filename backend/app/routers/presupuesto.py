@@ -5,13 +5,12 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.core.deps import get_current_user
-from app.models.cliente import Cliente
+from app.core.deps import check_acceso_cliente, get_current_user
 from app.models.presupuesto import (
     CategoriaPresupuesto, MovimientoPresupuesto, NombreCategoria,
     Presupuesto, RubroPresupuesto, ValorMensual
 )
-from app.models.usuario import Rol, Usuario
+from app.models.usuario import Usuario
 from app.schemas.presupuesto import (
     MovimientoCreate, MovimientoOut, MovimientoUpdate,
     PresupuestoCreate, PresupuestoOut, ResumenAnual, ResumenMensual,
@@ -24,14 +23,38 @@ CATEGORIAS_INGRESO = {NombreCategoria.INGRESOS}
 CATEGORIAS_AHORRO = {NombreCategoria.AHORROS_PROVISIONES}
 
 
-def _check_acceso(cliente_id: int, current_user: Usuario, db: Session):
-    cliente = db.query(Cliente).filter(Cliente.id == cliente_id).first()
-    if not cliente:
-        raise HTTPException(status_code=404, detail="Cliente no encontrado")
-    if current_user.rol == Rol.CLIENTE and cliente.usuario_id != current_user.id:
-        raise HTTPException(status_code=403, detail="Acceso denegado")
-    return cliente
+# ── Helpers de ownership ──────────────────────────────────────────────────────
 
+def _get_rubro_or_404(rubro_id: int, db: Session) -> RubroPresupuesto:
+    rubro = db.query(RubroPresupuesto).filter(RubroPresupuesto.id == rubro_id).first()
+    if not rubro:
+        raise HTTPException(status_code=404, detail="Rubro no encontrado")
+    return rubro
+
+
+def _get_categoria_or_404(categoria_id: int, db: Session) -> CategoriaPresupuesto:
+    cat = db.query(CategoriaPresupuesto).filter(CategoriaPresupuesto.id == categoria_id).first()
+    if not cat:
+        raise HTTPException(status_code=404, detail="Categoría no encontrada")
+    return cat
+
+
+def _get_movimiento_or_404(movimiento_id: int, db: Session) -> MovimientoPresupuesto:
+    mov = db.query(MovimientoPresupuesto).filter(MovimientoPresupuesto.id == movimiento_id).first()
+    if not mov:
+        raise HTTPException(status_code=404, detail="Movimiento no encontrado")
+    return mov
+
+
+def _cliente_id_de_rubro(rubro: RubroPresupuesto) -> int:
+    return rubro.categoria.presupuesto.cliente_id
+
+
+def _cliente_id_de_movimiento(mov: MovimientoPresupuesto) -> int:
+    return mov.rubro.categoria.presupuesto.cliente_id
+
+
+# ── Endpoints ─────────────────────────────────────────────────────────────────
 
 @router.get("/{cliente_id}/lista", response_model=list[PresupuestoOut])
 def listar_presupuestos(
@@ -39,7 +62,7 @@ def listar_presupuestos(
     current_user: Usuario = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    _check_acceso(cliente_id, current_user, db)
+    check_acceso_cliente(cliente_id, current_user, db)
     return (
         db.query(Presupuesto)
         .filter(Presupuesto.cliente_id == cliente_id)
@@ -55,7 +78,7 @@ def obtener_presupuesto(
     current_user: Usuario = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    _check_acceso(cliente_id, current_user, db)
+    check_acceso_cliente(cliente_id, current_user, db)
     presupuesto = db.query(Presupuesto).filter(
         Presupuesto.cliente_id == cliente_id,
         Presupuesto.anio == anio,
@@ -73,7 +96,7 @@ def crear_o_actualizar_presupuesto(
     current_user: Usuario = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    _check_acceso(cliente_id, current_user, db)
+    check_acceso_cliente(cliente_id, current_user, db)
 
     presupuesto = db.query(Presupuesto).filter(
         Presupuesto.cliente_id == cliente_id,
@@ -126,14 +149,14 @@ def actualizar_ejecucion(
     current_user: Usuario = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    rubro = _get_rubro_or_404(rubro_id, db)
+    check_acceso_cliente(_cliente_id_de_rubro(rubro), current_user, db)
+
     valor = db.query(ValorMensual).filter(
         ValorMensual.rubro_id == rubro_id,
         ValorMensual.mes == mes,
     ).first()
     if not valor:
-        rubro = db.query(RubroPresupuesto).filter(RubroPresupuesto.id == rubro_id).first()
-        if not rubro:
-            raise HTTPException(status_code=404, detail="Rubro no encontrado")
         valor = ValorMensual(rubro_id=rubro_id, mes=mes, ejecutado=body.ejecutado)
         db.add(valor)
     else:
@@ -150,14 +173,14 @@ def actualizar_presupuestado(
     current_user: Usuario = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    rubro = _get_rubro_or_404(rubro_id, db)
+    check_acceso_cliente(_cliente_id_de_rubro(rubro), current_user, db)
+
     valor = db.query(ValorMensual).filter(
         ValorMensual.rubro_id == rubro_id,
         ValorMensual.mes == mes,
     ).first()
     if not valor:
-        rubro = db.query(RubroPresupuesto).filter(RubroPresupuesto.id == rubro_id).first()
-        if not rubro:
-            raise HTTPException(status_code=404, detail="Rubro no encontrado")
         valor = ValorMensual(rubro_id=rubro_id, mes=mes, presupuestado=body.presupuestado)
         db.add(valor)
     else:
@@ -173,9 +196,9 @@ def crear_rubro(
     current_user: Usuario = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    cat = db.query(CategoriaPresupuesto).filter(CategoriaPresupuesto.id == categoria_id).first()
-    if not cat:
-        raise HTTPException(status_code=404, detail="Categoría no encontrada")
+    cat = _get_categoria_or_404(categoria_id, db)
+    check_acceso_cliente(cat.presupuesto.cliente_id, current_user, db)
+
     max_orden = db.query(RubroPresupuesto).filter(
         RubroPresupuesto.categoria_id == categoria_id
     ).count()
@@ -192,9 +215,8 @@ def eliminar_rubro(
     current_user: Usuario = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    rubro = db.query(RubroPresupuesto).filter(RubroPresupuesto.id == rubro_id).first()
-    if not rubro:
-        raise HTTPException(status_code=404, detail="Rubro no encontrado")
+    rubro = _get_rubro_or_404(rubro_id, db)
+    check_acceso_cliente(_cliente_id_de_rubro(rubro), current_user, db)
     db.delete(rubro)
     db.commit()
 
@@ -207,9 +229,8 @@ def crear_movimiento(
     current_user: Usuario = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    rubro = db.query(RubroPresupuesto).filter(RubroPresupuesto.id == body.rubro_id).first()
-    if not rubro:
-        raise HTTPException(status_code=404, detail="Rubro no encontrado")
+    rubro = _get_rubro_or_404(body.rubro_id, db)
+    check_acceso_cliente(_cliente_id_de_rubro(rubro), current_user, db)
 
     mov = MovimientoPresupuesto(
         rubro_id=body.rubro_id,
@@ -250,7 +271,7 @@ def listar_movimientos(
     current_user: Usuario = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    _check_acceso(cliente_id, current_user, db)
+    check_acceso_cliente(cliente_id, current_user, db)
     presupuesto = db.query(Presupuesto).filter(
         Presupuesto.cliente_id == cliente_id,
         Presupuesto.anio == anio,
@@ -280,9 +301,8 @@ def actualizar_movimiento(
     current_user: Usuario = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    mov = db.query(MovimientoPresupuesto).filter(MovimientoPresupuesto.id == movimiento_id).first()
-    if not mov:
-        raise HTTPException(status_code=404, detail="Movimiento no encontrado")
+    mov = _get_movimiento_or_404(movimiento_id, db)
+    check_acceso_cliente(_cliente_id_de_movimiento(mov), current_user, db)
 
     old_rubro_id, old_mes = mov.rubro_id, mov.mes
 
@@ -320,9 +340,8 @@ def eliminar_movimiento(
     current_user: Usuario = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    mov = db.query(MovimientoPresupuesto).filter(MovimientoPresupuesto.id == movimiento_id).first()
-    if not mov:
-        raise HTTPException(status_code=404, detail="Movimiento no encontrado")
+    mov = _get_movimiento_or_404(movimiento_id, db)
+    check_acceso_cliente(_cliente_id_de_movimiento(mov), current_user, db)
 
     rubro_id = mov.rubro_id
     mes = mov.mes
@@ -351,7 +370,7 @@ def resumen_anual(
     current_user: Usuario = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    _check_acceso(cliente_id, current_user, db)
+    check_acceso_cliente(cliente_id, current_user, db)
     presupuesto = db.query(Presupuesto).filter(
         Presupuesto.cliente_id == cliente_id,
         Presupuesto.anio == anio,

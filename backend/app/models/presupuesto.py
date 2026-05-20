@@ -1,0 +1,108 @@
+from datetime import date, datetime, timezone
+import enum
+
+from sqlalchemy import Date, DateTime, Enum, ForeignKey, Integer, Numeric, String, UniqueConstraint
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.core.database import Base
+from app.models.usuario import Moneda
+
+
+class NombreCategoria(str, enum.Enum):
+    INGRESOS = "INGRESOS"
+    AHORROS_PROVISIONES = "AHORROS_PROVISIONES"
+    VIVIENDA = "VIVIENDA"
+    SERVICIOS = "SERVICIOS"
+    MEDICINA = "MEDICINA"
+    MOVILIDAD = "MOVILIDAD"
+    ALIMENTACION = "ALIMENTACION"
+    CREDITOS = "CREDITOS"
+    RECREACION = "RECREACION"
+    MASCOTAS = "MASCOTAS"
+    REGALOS = "REGALOS"
+    OTROS = "OTROS"
+    IMPREVISTOS = "IMPREVISTOS"
+
+
+class Presupuesto(Base):
+    __tablename__ = "presupuestos"
+    __table_args__ = (UniqueConstraint("cliente_id", "anio"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    cliente_id: Mapped[int] = mapped_column(ForeignKey("clientes.id"))
+    anio: Mapped[int] = mapped_column(Integer)
+    moneda: Mapped[Moneda] = mapped_column(Enum(Moneda), default=Moneda.CRC)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
+
+    cliente: Mapped["Cliente"] = relationship(back_populates="presupuestos")
+    categorias: Mapped[list["CategoriaPresupuesto"]] = relationship(
+        back_populates="presupuesto", cascade="all, delete-orphan", order_by="CategoriaPresupuesto.orden"
+    )
+
+
+class CategoriaPresupuesto(Base):
+    __tablename__ = "categorias_presupuesto"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    presupuesto_id: Mapped[int] = mapped_column(ForeignKey("presupuestos.id"))
+    nombre: Mapped[NombreCategoria] = mapped_column(Enum(NombreCategoria))
+    orden: Mapped[int] = mapped_column(Integer, default=0)
+
+    presupuesto: Mapped["Presupuesto"] = relationship(back_populates="categorias")
+    rubros: Mapped[list["RubroPresupuesto"]] = relationship(
+        back_populates="categoria", cascade="all, delete-orphan", order_by="RubroPresupuesto.orden"
+    )
+
+
+class TipoMovimiento(str, enum.Enum):
+    GASTO = "GASTO"
+    INGRESO = "INGRESO"
+
+
+class RubroPresupuesto(Base):
+    __tablename__ = "rubros_presupuesto"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    categoria_id: Mapped[int] = mapped_column(ForeignKey("categorias_presupuesto.id"))
+    nombre: Mapped[str] = mapped_column(String(255))
+    orden: Mapped[int] = mapped_column(Integer, default=0)
+
+    categoria: Mapped["CategoriaPresupuesto"] = relationship(back_populates="rubros")
+    valores: Mapped[list["ValorMensual"]] = relationship(
+        back_populates="rubro", cascade="all, delete-orphan"
+    )
+    movimientos: Mapped[list["MovimientoPresupuesto"]] = relationship(
+        back_populates="rubro", cascade="all, delete-orphan"
+    )
+
+
+class ValorMensual(Base):
+    __tablename__ = "valores_mensuales"
+    __table_args__ = (UniqueConstraint("rubro_id", "mes"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    rubro_id: Mapped[int] = mapped_column(ForeignKey("rubros_presupuesto.id"))
+    mes: Mapped[int] = mapped_column(Integer)  # 1-12
+    presupuestado: Mapped[float | None] = mapped_column(Numeric(15, 2))
+    ejecutado: Mapped[float | None] = mapped_column(Numeric(15, 2))
+
+    rubro: Mapped["RubroPresupuesto"] = relationship(back_populates="valores")
+
+
+class MovimientoPresupuesto(Base):
+    __tablename__ = "movimientos_presupuesto"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    rubro_id: Mapped[int] = mapped_column(ForeignKey("rubros_presupuesto.id"))
+    mes: Mapped[int] = mapped_column(Integer)  # 1-12
+    tipo: Mapped[TipoMovimiento] = mapped_column(Enum(TipoMovimiento), default=TipoMovimiento.GASTO)
+    monto: Mapped[float] = mapped_column(Numeric(15, 2), nullable=False)
+    descripcion: Mapped[str | None] = mapped_column(String(500))
+    fecha: Mapped[date] = mapped_column(Date, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
+
+    rubro: Mapped["RubroPresupuesto"] = relationship(back_populates="movimientos")

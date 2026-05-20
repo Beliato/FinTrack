@@ -1,0 +1,124 @@
+<template>
+  <UModal v-model="abierto">
+    <UCard>
+      <template #header>
+        <div class="flex items-center justify-between">
+          <h3 class="text-base font-semibold text-gray-900 dark:text-white">Editar movimiento</h3>
+          <UButton icon="i-heroicons-x-mark" color="gray" variant="ghost" size="xs" @click="abierto = false" />
+        </div>
+      </template>
+
+      <div class="space-y-4">
+        <!-- Tipo -->
+        <div>
+          <label class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Tipo</label>
+          <div class="flex gap-2">
+            <UButton
+              size="sm"
+              :color="form.tipo === 'GASTO' ? 'red' : 'gray'"
+              :variant="form.tipo === 'GASTO' ? 'solid' : 'outline'"
+              @click="form.tipo = 'GASTO'"
+            >
+              <UIcon name="i-heroicons-arrow-trending-down" class="w-4 h-4 mr-1" />
+              Gasto
+            </UButton>
+            <UButton
+              size="sm"
+              :color="form.tipo === 'INGRESO' ? 'green' : 'gray'"
+              :variant="form.tipo === 'INGRESO' ? 'solid' : 'outline'"
+              @click="form.tipo = 'INGRESO'"
+            >
+              <UIcon name="i-heroicons-arrow-trending-up" class="w-4 h-4 mr-1" />
+              Ingreso
+            </UButton>
+          </div>
+        </div>
+
+        <UFormGroup label="Monto">
+          <UInput
+            v-model="form.monto"
+            type="number"
+            placeholder="0"
+            :leading="moneda === 'CRC' ? '₡' : '$'"
+          />
+        </UFormGroup>
+
+        <UFormGroup label="Descripción">
+          <UInput v-model="form.descripcion" placeholder="Ej: Supermercado, gasolina..." />
+        </UFormGroup>
+
+        <UFormGroup label="Fecha">
+          <UInput v-model="form.fecha" type="date" />
+        </UFormGroup>
+      </div>
+
+      <template #footer>
+        <div class="flex justify-end gap-2">
+          <UButton color="gray" variant="outline" @click="abierto = false">Cancelar</UButton>
+          <UButton
+            color="primary"
+            :disabled="Number(form.monto) <= 0"
+            :loading="guardando"
+            @click="guardar"
+          >
+            Guardar cambios
+          </UButton>
+        </div>
+      </template>
+    </UCard>
+  </UModal>
+</template>
+
+<script setup lang="ts">
+import type { Moneda, MovimientoPresupuesto, TipoMovimientoPresupuesto } from '~/types/api'
+
+const props = defineProps<{
+  movimiento: MovimientoPresupuesto | null
+  moneda: Moneda
+}>()
+
+const emit = defineEmits<{
+  actualizado: [mov: MovimientoPresupuesto]
+}>()
+
+const { patch } = useApi()
+const abierto = defineModel<boolean>({ default: false })
+const guardando = ref(false)
+
+const form = reactive({
+  tipo: 'GASTO' as TipoMovimientoPresupuesto,
+  monto: '',
+  descripcion: '',
+  fecha: '',
+})
+
+// Rellenar el form cuando cambia el movimiento seleccionado
+watch(() => props.movimiento, (mov) => {
+  if (mov) {
+    form.tipo = mov.tipo
+    form.monto = String(mov.monto)
+    form.descripcion = mov.descripcion ?? ''
+    form.fecha = mov.fecha
+  }
+}, { immediate: true })
+
+async function guardar() {
+  if (!props.movimiento || Number(form.monto) <= 0) return
+  guardando.value = true
+  try {
+    const actualizado = await patch<MovimientoPresupuesto>(
+      `/presupuesto/movimiento/${props.movimiento.id}`,
+      {
+        tipo: form.tipo,
+        monto: Number(form.monto),
+        descripcion: form.descripcion || null,
+        fecha: form.fecha,
+      }
+    )
+    emit('actualizado', actualizado)
+    abierto.value = false
+  } finally {
+    guardando.value = false
+  }
+}
+</script>

@@ -1,0 +1,115 @@
+from datetime import date
+
+from pydantic import BaseModel
+
+from app.models.presupuesto import NombreCategoria, TipoMovimiento
+from app.models.usuario import Moneda
+
+
+class ValorMensualOut(BaseModel):
+    mes: int
+    presupuestado: float | None
+    ejecutado: float | None
+
+    model_config = {"from_attributes": True}
+
+
+class ValorMensualUpdate(BaseModel):
+    ejecutado: float | None = None
+
+
+class ValorPresupuestadoUpdate(BaseModel):
+    presupuestado: float | None = None
+
+
+class RubroCreate(BaseModel):
+    nombre: str
+
+
+class RubroOut(BaseModel):
+    id: int
+    nombre: str
+    orden: int
+    valores: list[ValorMensualOut]
+
+    model_config = {"from_attributes": True}
+
+
+class CategoriaOut(BaseModel):
+    id: int
+    nombre: NombreCategoria
+    orden: int
+    rubros: list[RubroOut]
+
+    model_config = {"from_attributes": True}
+
+
+class PresupuestoOut(BaseModel):
+    id: int
+    cliente_id: int
+    anio: int
+    moneda: Moneda
+    categorias: list[CategoriaOut]
+
+    model_config = {"from_attributes": True}
+
+
+class RubroInput(BaseModel):
+    nombre: str
+    valores: list[ValorMensualOut]
+
+
+class CategoriaInput(BaseModel):
+    nombre: NombreCategoria
+    rubros: list[RubroInput]
+
+
+class PresupuestoCreate(BaseModel):
+    anio: int
+    moneda: Moneda = Moneda.CRC
+    categorias: list[CategoriaInput]
+
+
+class ResumenMensual(BaseModel):
+    mes: int
+    total_ingresos: float
+    total_ahorros: float
+    total_gastos: float
+    saldo: float
+    estado: str  # SUPERAVIT | DEFICIT | EQUILIBRIO
+
+
+class ResumenAnual(BaseModel):
+    anio: int
+    moneda: Moneda
+    meses: list[ResumenMensual]
+
+
+class MovimientoCreate(BaseModel):
+    rubro_id: int
+    mes: int
+    tipo: TipoMovimiento = TipoMovimiento.GASTO
+    monto: float
+    descripcion: str | None = None
+    fecha: date
+
+
+class MovimientoUpdate(BaseModel):
+    rubro_id: int | None = None
+    mes: int | None = None
+    tipo: TipoMovimiento | None = None
+    monto: float | None = None
+    descripcion: str | None = None
+    fecha: date | None = None
+
+
+class MovimientoOut(BaseModel):
+    id: int
+    rubro_id: int
+    mes: int
+    tipo: TipoMovimiento
+    monto: float
+    descripcion: str | None
+    fecha: date
+
+    model_config = {"from_attributes": True}

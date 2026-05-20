@@ -1,0 +1,82 @@
+<template>
+  <div class="relative">
+    <template v-if="!editando">
+      <div
+        class="text-right cursor-pointer rounded px-1 hover:bg-primary-50 dark:hover:bg-primary-900/20 min-w-[56px]"
+        @click="iniciarEdicion"
+      >
+        <template v-if="modo === 'presupuesto'">
+          <span v-if="valor?.presupuestado != null" class="text-blue-700 dark:text-blue-400 font-medium">
+            {{ fmtCorto(valor.presupuestado) }}
+          </span>
+          <span v-else class="text-gray-200 dark:text-gray-700">—</span>
+        </template>
+        <template v-else>
+          <span v-if="valor?.ejecutado != null" class="text-gray-900 dark:text-white font-medium">
+            {{ fmtCorto(valor.ejecutado) }}
+          </span>
+          <span v-else-if="valor?.presupuestado != null" class="text-gray-400 dark:text-gray-600 italic">
+            {{ fmtCorto(valor.presupuestado) }}
+          </span>
+          <span v-else class="text-gray-200 dark:text-gray-700">—</span>
+        </template>
+      </div>
+    </template>
+    <template v-else>
+      <input
+        ref="inputRef"
+        v-model="inputVal"
+        type="number"
+        class="w-20 text-right text-xs border border-primary-400 rounded px-1 py-0.5 bg-white dark:bg-gray-900 dark:text-white focus:outline-none"
+        @keydown.enter="guardar"
+        @keydown.escape="cancelar"
+        @blur="guardar"
+      />
+    </template>
+  </div>
+</template>
+
+<script setup lang="ts">
+import type { Moneda, ValorMensual } from '~/types/api'
+
+const props = defineProps<{
+  rubroId: number
+  mes: number
+  valor: ValorMensual | null
+  moneda: Moneda
+  modo?: 'ejecucion' | 'presupuesto'
+}>()
+
+const emit = defineEmits<{
+  actualizar: [valor: number | null]
+}>()
+
+const editando = ref(false)
+const inputVal = ref('')
+const inputRef = ref<HTMLInputElement | null>(null)
+
+function fmtCorto(v: number): string {
+  if (v >= 1_000_000) return (v / 1_000_000).toFixed(1) + 'M'
+  if (v >= 1_000) return (v / 1_000).toFixed(0) + 'k'
+  return v.toFixed(0)
+}
+
+function iniciarEdicion() {
+  const base = props.modo === 'presupuesto'
+    ? props.valor?.presupuestado
+    : (props.valor?.ejecutado ?? props.valor?.presupuestado)
+  inputVal.value = base != null ? String(base) : ''
+  editando.value = true
+  nextTick(() => inputRef.value?.select())
+}
+
+function guardar() {
+  editando.value = false
+  const v = inputVal.value === '' ? null : Number(inputVal.value)
+  emit('actualizar', v)
+}
+
+function cancelar() {
+  editando.value = false
+}
+</script>

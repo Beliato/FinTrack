@@ -1,0 +1,115 @@
+<template>
+  <div class="p-6 space-y-5">
+    <div class="flex items-center gap-3">
+      <NuxtLink to="/ahorros" class="text-gray-400 hover:text-gray-600">
+        <UIcon name="i-heroicons-arrow-left" class="w-5 h-5" />
+      </NuxtLink>
+      <div v-if="ledger">
+        <h1 class="text-xl font-bold text-gray-900 dark:text-white">{{ ledger.bolsillo.nombre }}</h1>
+        <p class="text-sm text-gray-500 dark:text-gray-400">
+          Saldo: <span class="font-semibold text-gray-700 dark:text-gray-200">{{ formatMoneda(ledger.bolsillo.saldo_actual, ledger.bolsillo.moneda) }}</span>
+        </p>
+      </div>
+    </div>
+
+    <UButton icon="i-heroicons-plus" size="sm" @click="modalMovimiento = true">Registrar movimiento</UButton>
+
+    <UCard>
+      <template #header>
+        <h2 class="text-sm font-semibold text-gray-700 dark:text-gray-300">Historial de movimientos</h2>
+      </template>
+
+      <div v-if="loading" class="flex justify-center py-8">
+        <UIcon name="i-heroicons-arrow-path" class="w-6 h-6 animate-spin text-primary-500" />
+      </div>
+
+      <div v-else-if="ledger?.movimientos.length" class="divide-y divide-gray-100 dark:divide-gray-800">
+        <div v-for="mov in ledger.movimientos" :key="mov.id" class="flex items-center justify-between py-3">
+          <div>
+            <p class="text-sm text-gray-700 dark:text-gray-300">{{ mov.descripcion || 'Sin descripción' }}</p>
+            <p class="text-xs text-gray-400 dark:text-gray-500">{{ mov.fecha }}</p>
+          </div>
+          <div class="flex items-center gap-3">
+            <span class="text-sm font-semibold" :class="mov.monto >= 0 ? 'text-green-600' : 'text-red-600'">
+              {{ mov.monto >= 0 ? '+' : '' }}{{ formatMoneda(mov.monto, ledger!.bolsillo.moneda) }}
+            </span>
+            <UButton icon="i-heroicons-trash" color="red" variant="ghost" size="xs" @click="eliminar(mov.id)" />
+          </div>
+        </div>
+      </div>
+
+      <p v-else class="text-sm text-gray-400 dark:text-gray-500 py-4 text-center">Sin movimientos</p>
+
+      <!-- Paginación -->
+      <div v-if="ledger && ledger.total_paginas > 1" class="flex justify-center pt-4">
+        <UPagination v-model="pagina" :total="ledger.total_paginas" :ui="{ wrapper: 'flex gap-1' }" />
+      </div>
+    </UCard>
+
+    <!-- Modal movimiento -->
+    <UModal v-model="modalMovimiento">
+      <UCard>
+        <template #header><h3 class="font-semibold">Nuevo movimiento</h3></template>
+        <div class="space-y-4">
+          <UFormField label="Fecha">
+            <UInput v-model="movForm.fecha" type="date" class="w-full" />
+          </UFormField>
+          <UFormField label="Monto (negativo = retiro)">
+            <UInput v-model.number="movForm.monto" type="number" placeholder="50000" class="w-full" />
+          </UFormField>
+          <UFormField label="Descripción">
+            <UInput v-model="movForm.descripcion" placeholder="Ej: Depósito mensual" class="w-full" />
+          </UFormField>
+        </div>
+        <template #footer>
+          <div class="flex justify-end gap-2">
+            <UButton variant="ghost" @click="modalMovimiento = false">Cancelar</UButton>
+            <UButton :loading="guardando" @click="crearMovimiento">Guardar</UButton>
+          </div>
+        </template>
+      </UCard>
+    </UModal>
+  </div>
+</template>
+
+<script setup lang="ts">
+import type { LedgerResponse } from '~/types/api'
+
+const route = useRoute()
+const bolsilloId = Number(route.params.id)
+const { get, post, del } = useApi()
+const { formatMoneda } = useCurrency()
+
+const loading = ref(true)
+const ledger = ref<LedgerResponse | null>(null)
+const pagina = ref(1)
+const modalMovimiento = ref(false)
+const guardando = ref(false)
+const movForm = reactive({ fecha: new Date().toISOString().slice(0, 10), monto: 0, descripcion: '' })
+
+async function cargar() {
+  loading.value = true
+  ledger.value = await get<LedgerResponse>(`/ahorros/bolsillo/${bolsilloId}/movimientos?pagina=${pagina.value}`)
+  loading.value = false
+}
+
+async function crearMovimiento() {
+  guardando.value = true
+  try {
+    await post(`/ahorros/bolsillo/${bolsilloId}/movimientos`, movForm)
+    modalMovimiento.value = false
+    pagina.value = 1
+    await cargar()
+  } finally {
+    guardando.value = false
+  }
+}
+
+async function eliminar(movId: number) {
+  await del(`/ahorros/movimiento/${movId}`)
+  await cargar()
+}
+
+watch(pagina, cargar)
+onMounted(cargar)
+</script>

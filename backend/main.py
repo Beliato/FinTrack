@@ -29,12 +29,24 @@ app.add_middleware(
 )
 
 
-# Handler genérico para no filtrar stack traces al cliente
+# Handler genérico para no filtrar stack traces al cliente.
+# Nota: los exception_handlers de FastAPI pueden bypassear el CORSMiddleware,
+# por eso añadimos manualmente el header Access-Control-Allow-Origin aquí.
 @app.exception_handler(Exception)
 async def generic_exception_handler(request: Request, exc: Exception):
     import logging
     logging.getLogger("fintrack").error(f"Unhandled error: {exc}", exc_info=True)
-    return JSONResponse(status_code=500, content={"detail": "Error interno del servidor"})
+    origin = request.headers.get("origin", "")
+    headers: dict[str, str] = {}
+    if origin in settings.cors_origins_list:
+        headers["access-control-allow-origin"] = origin
+        headers["access-control-allow-credentials"] = "true"
+        headers["vary"] = "Origin"
+    return JSONResponse(
+        status_code=500,
+        content={"detail": "Error interno del servidor"},
+        headers=headers,
+    )
 
 
 app.include_router(auth.router)

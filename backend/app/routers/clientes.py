@@ -71,6 +71,8 @@ def obtener_cliente(
         raise HTTPException(status_code=404, detail="Cliente no encontrado")
     if current_user.rol == Rol.CLIENTE and cliente.usuario_id != current_user.id:
         raise HTTPException(status_code=403, detail="Acceso denegado")
+    if current_user.rol == Rol.ASESOR and cliente.asesor_id != current_user.id:
+        raise HTTPException(status_code=403, detail="Acceso denegado")
     return cliente
 
 
@@ -85,6 +87,8 @@ def actualizar_cliente(
     if not cliente:
         raise HTTPException(status_code=404, detail="Cliente no encontrado")
     if current_user.rol == Rol.CLIENTE and cliente.usuario_id != current_user.id:
+        raise HTTPException(status_code=403, detail="Acceso denegado")
+    if current_user.rol == Rol.ASESOR and cliente.asesor_id != current_user.id:
         raise HTTPException(status_code=403, detail="Acceso denegado")
     for field, val in body.model_dump(exclude_none=True).items():
         setattr(cliente, field, val)

@@ -5,10 +5,9 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.core.deps import get_current_user
+from app.core.deps import check_acceso_cliente, get_current_user
 from app.models.ahorro import BolsilloAhorro, MovimientoAhorro
-from app.models.cliente import Cliente
-from app.models.usuario import Rol, Usuario
+from app.models.usuario import Usuario
 from app.schemas.ahorro import BolsilloCreate, BolsilloOut, LedgerOut, MovimientoCreate, MovimientoOut
 
 router = APIRouter(prefix="/ahorros", tags=["ahorros"])
@@ -21,21 +20,13 @@ def _saldo(bolsillo: BolsilloAhorro, db: Session) -> float:
     return float(result or 0)
 
 
-def _check_acceso_cliente(cliente_id: int, current_user: Usuario, db: Session):
-    cliente = db.query(Cliente).filter(Cliente.id == cliente_id).first()
-    if not cliente:
-        raise HTTPException(status_code=404, detail="Cliente no encontrado")
-    if current_user.rol == Rol.CLIENTE and cliente.usuario_id != current_user.id:
-        raise HTTPException(status_code=403, detail="Acceso denegado")
-
-
 @router.get("/{cliente_id}", response_model=list[BolsilloOut])
 def listar_bolsillos(
     cliente_id: int,
     current_user: Usuario = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    _check_acceso_cliente(cliente_id, current_user, db)
+    check_acceso_cliente(cliente_id, current_user, db)
     bolsillos = db.query(BolsilloAhorro).filter(BolsilloAhorro.cliente_id == cliente_id).all()
     return [BolsilloOut(id=b.id, nombre=b.nombre, moneda=b.moneda, saldo_actual=_saldo(b, db)) for b in bolsillos]
 
@@ -47,7 +38,7 @@ def crear_bolsillo(
     current_user: Usuario = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    _check_acceso_cliente(cliente_id, current_user, db)
+    check_acceso_cliente(cliente_id, current_user, db)
     bolsillo = BolsilloAhorro(cliente_id=cliente_id, nombre=body.nombre, moneda=body.moneda)
     db.add(bolsillo)
     db.commit()
@@ -68,7 +59,7 @@ def listar_movimientos(
     bolsillo = db.query(BolsilloAhorro).filter(BolsilloAhorro.id == bolsillo_id).first()
     if not bolsillo:
         raise HTTPException(status_code=404, detail="Bolsillo no encontrado")
-    _check_acceso_cliente(bolsillo.cliente_id, current_user, db)
+    check_acceso_cliente(bolsillo.cliente_id, current_user, db)
 
     query = db.query(MovimientoAhorro).filter(MovimientoAhorro.bolsillo_id == bolsillo_id)
     if fecha_desde:
@@ -98,7 +89,7 @@ def crear_movimiento(
     bolsillo = db.query(BolsilloAhorro).filter(BolsilloAhorro.id == bolsillo_id).first()
     if not bolsillo:
         raise HTTPException(status_code=404, detail="Bolsillo no encontrado")
-    _check_acceso_cliente(bolsillo.cliente_id, current_user, db)
+    check_acceso_cliente(bolsillo.cliente_id, current_user, db)
     mov = MovimientoAhorro(bolsillo_id=bolsillo_id, fecha=body.fecha, monto=body.monto, descripcion=body.descripcion)
     db.add(mov)
     db.commit()
@@ -115,6 +106,6 @@ def eliminar_movimiento(
     mov = db.query(MovimientoAhorro).filter(MovimientoAhorro.id == movimiento_id).first()
     if not mov:
         raise HTTPException(status_code=404, detail="Movimiento no encontrado")
-    _check_acceso_cliente(mov.bolsillo.cliente_id, current_user, db)
+    check_acceso_cliente(mov.bolsillo.cliente_id, current_user, db)
     db.delete(mov)
     db.commit()

@@ -1,4 +1,6 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from slowapi import Limiter
+from slowapi.util import get_remote_address
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -9,14 +11,17 @@ from app.models.usuario import Rol, Usuario
 from app.schemas.usuario import LoginRequest, TokenResponse, UsuarioOut
 
 router = APIRouter(prefix="/auth", tags=["auth"])
+limiter = Limiter(key_func=get_remote_address)
 
 
 @router.post("/login", response_model=TokenResponse)
-def login(body: LoginRequest, db: Session = Depends(get_db)):
+@limiter.limit("10/minute")
+def login(request: Request, body: LoginRequest, db: Session = Depends(get_db)):
     user = db.query(Usuario).filter(Usuario.email == body.email).first()
     if not user or not verify_password(body.password, user.hashed_password):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Credenciales incorrectas")
-    token = create_access_token({"sub": str(user.id), "rol": user.rol, "email": user.email})
+    # Solo incluir sub y rol en el token — sin datos personales
+    token = create_access_token({"sub": str(user.id), "rol": user.rol})
     return TokenResponse(access_token=token, usuario=UsuarioOut.model_validate(user))
 
 

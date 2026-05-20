@@ -169,7 +169,7 @@
                 <UIcon name="i-heroicons-link" class="w-3 h-3" />
                 Los movimientos de ese rubro actualizarán el progreso automáticamente
               </p>
-              <UButton v-if="form.rubro_id" size="xs" color="gray" variant="ghost" @click="form.rubro_id = null">
+              <UButton v-if="form.rubro_id" size="xs" color="gray" variant="ghost" @click="form.rubro_id = undefined">
                 Quitar vínculo
               </UButton>
             </div>
@@ -237,7 +237,7 @@ let clienteId = 0
 // Selector de rubro
 const presupuestosDisponibles = ref<Presupuesto[]>([])
 const presupuestoRubro = ref<Presupuesto | null>(null)
-const rubroForm = reactive({ anio: null as number | null, categoriaId: null as number | null })
+const rubroForm = reactive({ anio: undefined as number | undefined, categoriaId: undefined as number | undefined })
 
 const aniosPresupuesto = computed(() =>
   presupuestosDisponibles.value.map(p => ({ value: p.anio, label: String(p.anio) }))
@@ -260,21 +260,21 @@ const rubrosParaRubro = computed(() => {
 async function cargarPresupuestoParaRubro() {
   if (!rubroForm.anio) return
   presupuestoRubro.value = await get<Presupuesto>(`/presupuesto/${clienteId}/${Number(rubroForm.anio)}`)
-  rubroForm.categoriaId = null
-  form.rubro_id = null
+  rubroForm.categoriaId = undefined
+  form.rubro_id = undefined
 }
 
-watch(() => rubroForm.categoriaId, () => { form.rubro_id = null })
+watch(() => rubroForm.categoriaId, () => { form.rubro_id = undefined })
 
 // Form
 const form = reactive({
   nombre: '',
   plazo: 'CORTO' as Plazo,
-  anio_objetivo: null as number | null,
-  valor_objetivo: null as number | null,
+  anio_objetivo: undefined as number | undefined,
+  valor_objetivo: undefined as number | undefined,
   moneda: 'CRC' as Moneda,
   tipo_seguimiento: 'AHORRO' as TipoSeguimiento,
-  rubro_id: null as number | null,
+  rubro_id: undefined as number | undefined,
   descripcion: '',
   en_progreso: false,
 })
@@ -282,15 +282,15 @@ const form = reactive({
 function resetForm() {
   form.nombre = ''
   form.plazo = 'CORTO'
-  form.anio_objetivo = null
-  form.valor_objetivo = null
+  form.anio_objetivo = undefined
+  form.valor_objetivo = undefined
   form.moneda = 'CRC'
   form.tipo_seguimiento = 'AHORRO'
-  form.rubro_id = null
+  form.rubro_id = undefined
   form.descripcion = ''
   form.en_progreso = false
-  rubroForm.anio = null
-  rubroForm.categoriaId = null
+  rubroForm.anio = undefined
+  rubroForm.categoriaId = undefined
   presupuestoRubro.value = null
 }
 
@@ -304,15 +304,15 @@ function abrirModalEditar(meta: Meta) {
   editando.value = meta
   form.nombre = meta.nombre
   form.plazo = meta.plazo
-  form.anio_objetivo = meta.anio_objetivo
-  form.valor_objetivo = meta.valor_objetivo
+  form.anio_objetivo = meta.anio_objetivo ?? undefined
+  form.valor_objetivo = meta.valor_objetivo ?? undefined
   form.moneda = meta.moneda
   form.tipo_seguimiento = meta.tipo_seguimiento
-  form.rubro_id = meta.rubro_id
+  form.rubro_id = meta.rubro_id ?? undefined
   form.descripcion = meta.descripcion ?? ''
   form.en_progreso = meta.en_progreso
-  rubroForm.anio = null
-  rubroForm.categoriaId = null
+  rubroForm.anio = undefined
+  rubroForm.categoriaId = undefined
   presupuestoRubro.value = null
   modalAbierto.value = true
 }
@@ -321,7 +321,7 @@ async function guardar() {
   if (!form.nombre.trim()) return
   guardando.value = true
   try {
-    const payload = { ...form, rubro_id: form.rubro_id ? Number(form.rubro_id) : null }
+    const payload = { ...form, rubro_id: form.rubro_id ? Number(form.rubro_id) : undefined }
     if (editando.value) {
       const actualizada = await put<Meta>(`/metas/${editando.value.id}`, payload)
       const idx = metas.value.findIndex(m => m.id === editando.value!.id)

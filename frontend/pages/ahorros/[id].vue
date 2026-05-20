@@ -79,11 +79,17 @@ const route = useRoute()
 const bolsilloId = Number(route.params.id)
 const { get, post, del } = useApi()
 const { formatMoneda } = useCurrency()
+const { confirmEliminar } = useConfirm()
 
 const loading = ref(true)
 const ledger = ref<LedgerResponse | null>(null)
-const pagina = ref(1)
 const modalMovimiento = ref(false)
+
+// Paginación sincronizada con URL query param ?pagina=N
+const pagina = computed({
+  get: () => Number(route.query.pagina ?? 1),
+  set: (v: number) => navigateTo({ query: { ...route.query, pagina: v > 1 ? v : undefined } }),
+})
 const guardando = ref(false)
 const movForm = reactive({ fecha: new Date().toISOString().slice(0, 10), monto: 0, descripcion: '' })
 
@@ -106,6 +112,9 @@ async function crearMovimiento() {
 }
 
 async function eliminar(movId: number) {
+  const mov = ledger.value?.movimientos.find(m => m.id === movId)
+  const desc = mov?.descripcion ? `"${mov.descripcion}"` : `del ${mov?.fecha ?? ''}`
+  if (!await confirmEliminar(`el movimiento ${desc}`)) return
   await del(`/ahorros/movimiento/${movId}`)
   await cargar()
 }

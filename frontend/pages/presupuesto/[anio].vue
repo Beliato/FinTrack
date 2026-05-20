@@ -44,6 +44,15 @@
       description="Modo edición: haz clic en cualquier celda para cambiar el monto presupuestado. Puedes agregar o eliminar rubros en cada categoría."
     />
 
+    <!-- Banner de cambios sin guardar -->
+    <UAlert
+      v-if="modoEdicion && cambiosSinGuardar"
+      color="orange"
+      icon="i-heroicons-exclamation-circle"
+      title="Cambios sin guardar"
+      description="Tienes cambios pendientes. Cada celda se guarda automáticamente al confirmar o al hacer clic fuera. Si ves este mensaje, verifica que todos los valores se guardaron correctamente."
+    />
+
     <div v-if="loading" class="flex justify-center py-12" role="status" aria-label="Cargando presupuesto">
       <UIcon name="i-heroicons-arrow-path" class="w-8 h-8 animate-spin text-primary-500" aria-hidden="true" />
     </div>
@@ -294,29 +303,16 @@
 </template>
 
 <script setup lang="ts">
-import type { MovimientoPresupuesto, NombreCategoria, Presupuesto, ResumenAnual, Rubro, ValorMensual } from '~/types/api'
+import type { MovimientoPresupuesto, Presupuesto, ResumenAnual, Rubro, ValorMensual } from '~/types/api'
 
 const route = useRoute()
 const anio = Number(route.params.anio)
 const { get, patch, post, del } = useApi()
 const { resolver: resolverClienteId } = useClienteId()
+const { confirmEliminar } = useConfirm()
 
-const MESES_CORTOS = ['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic']
-const CATEGORIA_LABELS: Partial<Record<NombreCategoria, string>> = {
-  INGRESOS: 'Ingresos',
-  AHORROS_PROVISIONES: 'Ahorros / Provisiones',
-  VIVIENDA: 'Vivienda',
-  SERVICIOS: 'Servicios',
-  MEDICINA: 'Medicina',
-  MOVILIDAD: 'Movilidad',
-  ALIMENTACION: 'Alimentación y Hogar',
-  CREDITOS: 'Créditos',
-  RECREACION: 'Recreación',
-  MASCOTAS: 'Mascotas',
-  REGALOS: 'Regalos',
-  OTROS: 'Otros',
-  IMPREVISTOS: 'Imprevistos',
-}
+const MESES_CORTOS = useMeses().MESES_CORTOS
+const CATEGORIA_LABELS = useCategoriaLabels()
 
 const mesActual = new Date().getMonth() + 1
 
@@ -326,6 +322,7 @@ const presupuesto = ref<Presupuesto | null>(null)
 const resumen = ref<ResumenAnual | null>(null)
 const abiertos = ref(new Set<number>())
 const modoEdicion = ref(false)
+const cambiosSinGuardar = ref(false)
 const modalAbierto = ref(false)
 const modalEdicionAbierto = ref(false)
 const movimientoEditando = ref<MovimientoPresupuesto | null>(null)
@@ -445,6 +442,8 @@ function onMovimientoCreado(mov: MovimientoPresupuesto & { categoria_id: number 
 }
 
 async function eliminarMovimiento(mov: MovimientoPresupuesto) {
+  const desc = mov.descripcion ? `"${mov.descripcion}"` : `del ${mov.fecha}`
+  if (!await confirmEliminar(`el movimiento ${desc}`)) return
   await del(`/presupuesto/movimiento/${mov.id}`)
   movimientos.value = movimientos.value.filter(m => m.id !== mov.id)
   // Recalcular ejecutado en memoria
@@ -461,25 +460,37 @@ async function eliminarMovimiento(mov: MovimientoPresupuesto) {
 }
 
 async function actualizarEjecucion(rubroId: number, mes: number, ejecutado: number | null) {
-  await patch(`/presupuesto/ejecucion/${rubroId}/${mes}`, { ejecutado })
-  const rub = presupuesto.value?.categorias.flatMap(c => c.rubros).find(r => r.id === rubroId)
-  if (rub) {
-    const val = rub.valores.find(v => v.mes === mes)
-    if (val) val.ejecutado = ejecutado
-    else rub.valores.push({ mes, presupuestado: null, ejecutado })
+  cambiosSinGuardar.value = true
+  try {
+    await patch(`/presupuesto/ejecucion/${rubroId}/${mes}`, { ejecutado })
+    const rub = presupuesto.value?.categorias.flatMap(c => c.rubros).find(r => r.id === rubroId)
+    if (rub) {
+      const val = rub.valores.find(v => v.mes === mes)
+      if (val) val.ejecutado = ejecutado
+      else rub.valores.push({ mes, presupuestado: null, ejecutado })
+    }
+  } finally {
+    cambiosSinGuardar.value = false
   }
 }
 
 async function actualizarPresupuestado(rubroId: number, mes: number, presupuestado: number | null, rub: Rubro) {
-  await patch(`/presupuesto/presupuestado/${rubroId}/${mes}`, { presupuestado })
-  const val = rub.valores.find(v => v.mes === mes)
-  if (val) val.presupuestado = presupuestado
-  else rub.valores.push({ mes, presupuestado, ejecutado: null })
+  cambiosSinGuardar.value = true
+  try {
+    await patch(`/presupuesto/presupuestado/${rubroId}/${mes}`, { presupuestado })
+    const val = rub.valores.find(v => v.mes === mes)
+    if (val) val.presupuestado = presupuestado
+    else rub.valores.push({ mes, presupuestado, ejecutado: null })
+  } finally {
+    cambiosSinGuardar.value = false
+  }
 }
 
 async function eliminarRubro(rubroId: number, catId: number) {
-  await del(`/presupuesto/rubro/${rubroId}`)
   const cat = presupuesto.value?.categorias.find(c => c.id === catId)
+  const rub = cat?.rubros.find(r => r.id === rubroId)
+  if (!await confirmEliminar(`el rubro "${rub?.nombre ?? 'este rubro'}"`)) return
+  await del(`/presupuesto/rubro/${rubroId}`)
   if (cat) cat.rubros = cat.rubros.filter(r => r.id !== rubroId)
 }
 
@@ -521,5 +532,14 @@ onMounted(async () => {
   const cid = await resolverClienteId()
   if (cid) await cargar(cid)
   else { error.value = 'Selecciona un cliente primero'; loading.value = false }
+})
+
+// Advertir al salir si hay una operación de guardado en curso
+onBeforeRouteLeave((_to, _from, next) => {
+  if (modoEdicion.value && cambiosSinGuardar.value) {
+    const ok = window.confirm('Hay un cambio en proceso. ¿Salir de todas formas?')
+    if (!ok) return next(false)
+  }
+  next()
 })
 </script>

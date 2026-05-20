@@ -37,12 +37,9 @@
         </fieldset>
 
         <UFormGroup label="Monto">
-          <UInput
-            v-model="form.monto"
-            type="number"
-            placeholder="0"
-            :leading="moneda === 'CRC' ? '₡' : '$'"
-          />
+          <UInput v-model="form.monto" type="number" placeholder="0">
+            <template #leading><span class="text-gray-400 text-sm">{{ moneda === 'CRC' ? '₡' : '$' }}</span></template>
+          </UInput>
         </UFormGroup>
 
         <UFormGroup label="Descripción">

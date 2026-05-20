@@ -181,7 +181,7 @@ import type { CategoriaPrediccion, PrediccionResponse, Tendencia } from '~/types
 const { get } = useApi()
 const { resolver: resolverClienteId } = useClienteId()
 
-const MESES = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre']
+const MESES = useMeses().MESES_COMPLETOS
 
 const hoy = new Date()
 // Sugerir el mes siguiente como objetivo por defecto

@@ -91,6 +91,50 @@
     <div v-if="loading" class="flex justify-center py-12" role="status" aria-label="Cargando datos">
       <UIcon name="i-heroicons-arrow-path" class="w-8 h-8 animate-spin text-primary-500" aria-hidden="true" />
     </div>
+
+    <!-- Estados de error diferenciados -->
+    <template v-else-if="errorEstado">
+      <UAlert
+        v-if="errorEstado === 'sin-presupuesto'"
+        color="blue"
+        icon="i-heroicons-document-plus"
+        title="Sin presupuesto para este año"
+        description="Este cliente no tiene un presupuesto creado para el año seleccionado."
+      >
+        <template #description>
+          <p class="mb-2">No hay presupuesto para {{ anioSeleccionado }}.</p>
+          <NuxtLink to="/presupuesto" class="text-sm font-medium text-primary-600 hover:underline">
+            Crear presupuesto →
+          </NuxtLink>
+        </template>
+      </UAlert>
+      <UAlert
+        v-else-if="errorEstado === 'sin-cliente'"
+        color="amber"
+        icon="i-heroicons-user-circle"
+        title="Sin cliente seleccionado"
+        description="Selecciona un cliente para ver el dashboard."
+      />
+      <UAlert
+        v-else-if="errorEstado === 'acceso-denegado'"
+        color="red"
+        icon="i-heroicons-lock-closed"
+        title="Acceso denegado"
+        description="No tienes permiso para ver los datos de este cliente."
+      />
+      <UAlert
+        v-else
+        color="red"
+        icon="i-heroicons-exclamation-triangle"
+        title="Error de conexión"
+        description="No se pudo conectar con el servidor. Verifica tu conexión e intenta de nuevo."
+      >
+        <template #description>
+          <p class="mb-2">No se pudo conectar con el servidor.</p>
+          <UButton size="xs" variant="outline" color="red" @click="reintentar">Reintentar</UButton>
+        </template>
+      </UAlert>
+    </template>
   </div>
 </template>
 
@@ -107,16 +151,15 @@ const anioSeleccionado = ref(anioActual)
 const mesSeleccionado = ref(mesActual)
 
 const aniosOptions = [2024, 2025, 2026].map(a => ({ label: String(a), value: a }))
-const mesesOptions = [
-  'Enero','Febrero','Marzo','Abril','Mayo','Junio',
-  'Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre',
-].map((m, i) => ({ label: m, value: i + 1 }))
+const mesesOptions = useMeses().MESES_COMPLETOS.map((m, i) => ({ label: m, value: i + 1 }))
 
 const { resolver: resolverClienteId } = useClienteId()
 
 const loading = ref(true)
 const resumenAnual = ref<ResumenAnual | null>(null)
 const bolsillos = ref<Bolsillo[]>([])
+const errorEstado = ref<'sin-presupuesto' | 'sin-cliente' | 'acceso-denegado' | 'conexion' | null>(null)
+let clienteIdActual = 0
 
 const resumenMes = computed<ResumenMensual | null>(() =>
   resumenAnual.value?.meses.find(m => m.mes === mesSeleccionado.value) ?? null
@@ -126,8 +169,19 @@ function fmt(v: number) {
   return formatMoneda(v, resumenAnual.value?.moneda ?? 'CRC')
 }
 
+function clasificarError(e: unknown): typeof errorEstado.value {
+  if (e instanceof Error) {
+    const msg = e.message
+    if (msg.includes('404') || msg.includes('no encontrado')) return 'sin-presupuesto'
+    if (msg.includes('403') || msg.includes('denegado')) return 'acceso-denegado'
+  }
+  return 'conexion'
+}
+
 async function cargarDatos(cid: number) {
   loading.value = true
+  errorEstado.value = null
+  resumenAnual.value = null
   try {
     const [anual, bols] = await Promise.all([
       get<ResumenAnual>(`/presupuesto/${cid}/${anioSeleccionado.value}/resumen`),
@@ -135,21 +189,27 @@ async function cargarDatos(cid: number) {
     ])
     resumenAnual.value = anual
     bolsillos.value = bols
-  } catch {
-    // cliente aún sin presupuesto
+  } catch (e: unknown) {
+    errorEstado.value = clasificarError(e)
   } finally {
     loading.value = false
   }
 }
 
+async function reintentar() {
+  if (clienteIdActual) await cargarDatos(clienteIdActual)
+}
+
 watch(anioSeleccionado, async () => {
-  const cid = await resolverClienteId()
-  if (cid) cargarDatos(cid)
+  if (clienteIdActual) cargarDatos(clienteIdActual)
 })
 
 onMounted(async () => {
-  const cid = await resolverClienteId()
-  if (cid) await cargarDatos(cid)
-  else loading.value = false
+  clienteIdActual = await resolverClienteId()
+  if (clienteIdActual) await cargarDatos(clienteIdActual)
+  else {
+    errorEstado.value = 'sin-cliente'
+    loading.value = false
+  }
 })
 </script>

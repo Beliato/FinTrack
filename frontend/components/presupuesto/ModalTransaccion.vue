@@ -68,12 +68,9 @@
 
         <!-- Monto -->
         <UFormGroup label="Monto">
-          <UInput
-            v-model="form.monto"
-            type="number"
-            placeholder="0"
-            :leading="moneda === 'CRC' ? '₡' : '$'"
-          />
+          <UInput v-model="form.monto" type="number" placeholder="0">
+            <template #leading><span class="text-gray-400 text-sm">{{ moneda === 'CRC' ? '₡' : '$' }}</span></template>
+          </UInput>
         </UFormGroup>
 
         <!-- Descripción -->
@@ -124,37 +121,22 @@ const abierto = defineModel<boolean>({ default: false })
 
 const editando = computed(() => !!props.movimiento)
 
-const MESES = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre']
+const MESES = useMeses().MESES_COMPLETOS
+const CATEGORIA_LABELS = useCategoriaLabels()
 
-const CATEGORIA_LABELS: Record<string, string> = {
-  INGRESOS: 'Ingresos',
-  AHORROS_PROVISIONES: 'Ahorros / Provisiones',
-  VIVIENDA: 'Vivienda',
-  SERVICIOS: 'Servicios',
-  MEDICINA: 'Medicina',
-  MOVILIDAD: 'Movilidad',
-  ALIMENTACION: 'Alimentación y Hogar',
-  CREDITOS: 'Créditos',
-  RECREACION: 'Recreación',
-  MASCOTAS: 'Mascotas',
-  REGALOS: 'Regalos',
-  OTROS: 'Otros',
-  IMPREVISTOS: 'Imprevistos',
-}
-
-function categoriaDeRubro(rubroId: number): number | null {
+function categoriaDeRubro(rubroId: number): number | undefined {
   for (const cat of props.categorias) {
     if (cat.rubros.some(r => r.id === rubroId)) return cat.id
   }
-  return null
+  return undefined
 }
 
 function formVacio() {
   return {
     tipo: 'GASTO' as TipoMovimientoPresupuesto,
     mes: props.mesActual,
-    categoria_id: null as number | null,
-    rubro_id: null as number | null,
+    categoria_id: undefined as number | undefined,
+    rubro_id: undefined as number | undefined,
     monto: '',
     descripcion: '',
     fecha: new Date().toISOString().slice(0, 10),
@@ -198,11 +180,11 @@ const opcionesRubros = computed(() => {
 })
 
 watch(() => form.categoria_id, (nuevo, viejo) => {
-  if (nuevo !== viejo) form.rubro_id = null
+  if (nuevo !== viejo) form.rubro_id = undefined
 })
 
 const puedeGuardar = computed(() =>
-  form.rubro_id !== null && Number(form.monto) > 0 && form.fecha !== ''
+  form.rubro_id != null && Number(form.monto) > 0 && form.fecha !== ''
 )
 
 async function guardar() {

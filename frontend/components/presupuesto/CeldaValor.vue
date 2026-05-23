@@ -12,7 +12,11 @@
           <span v-else class="text-gray-200 dark:text-gray-700">—</span>
         </template>
         <template v-else>
-          <span v-if="valor?.ejecutado != null" class="text-gray-900 dark:text-white font-medium">
+          <span
+            v-if="valor?.ejecutado != null"
+            class="font-medium"
+            :style="colorEjecucion"
+          >
             {{ fmtCorto(valor.ejecutado) }}
           </span>
           <span v-else-if="valor?.presupuestado != null" class="text-gray-400 dark:text-gray-600 italic">
@@ -23,11 +27,15 @@
       </div>
     </template>
     <template v-else>
+      <label :for="`celda-${rubroId}-${mes}`" class="sr-only">
+        {{ modo === 'presupuesto' ? 'Monto presupuestado' : 'Monto ejecutado' }}, mes {{ mes }}
+      </label>
       <input
+        :id="`celda-${rubroId}-${mes}`"
         ref="inputRef"
         v-model="inputVal"
         type="number"
-        class="w-20 text-right text-xs border border-primary-400 rounded px-1 py-0.5 bg-white dark:bg-gray-900 dark:text-white focus:outline-none"
+        class="w-20 text-right text-xs border border-primary-400 rounded px-1 py-0.5 bg-white dark:bg-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-primary-400"
         @keydown.enter="guardar"
         @keydown.escape="cancelar"
         @blur="guardar"
@@ -54,6 +62,23 @@ const emit = defineEmits<{
 const editando = ref(false)
 const inputVal = ref('')
 const inputRef = ref<HTMLInputElement | null>(null)
+
+// Color según desvío respecto al presupuestado
+// +15% → #ffcc00 | +25% → #c20606 | sin desvío → color normal
+const colorEjecucion = computed<{ color: string } | undefined>(() => {
+  const ejec = props.valor?.ejecutado
+  const pres = props.valor?.presupuestado
+
+  // Solo aplica si hay ambos valores y el presupuestado es positivo (gasto)
+  if (ejec == null || pres == null || pres <= 0) return undefined
+
+  const desvio = (ejec - pres) / pres
+
+  if (desvio > 0.25) return { color: '#c20606' }
+  if (desvio > 0.15) return { color: '#ffcc00' }
+  if (desvio >= 0) return { color: '#06c22b' }
+  return undefined
+})
 
 function fmtCorto(v: number): string {
   if (v >= 1_000_000) return (v / 1_000_000).toFixed(1) + 'M'

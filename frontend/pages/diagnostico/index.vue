@@ -1,6 +1,6 @@
 <template>
-  <div class="p-6 space-y-6 max-w-2xl">
-    <h1 class="text-2xl font-bold text-gray-900 dark:text-white">Diagnóstico Financiero</h1>
+  <div class="p-4 sm:p-6 space-y-4 sm:space-y-6 max-w-2xl">
+    <h1 class="text-xl sm:text-2xl font-bold text-gray-900 dark:text-white">Diagnóstico Financiero</h1>
 
     <div v-if="loading" class="flex justify-center py-12">
       <UIcon name="i-heroicons-arrow-path" class="w-8 h-8 animate-spin text-primary-500" />

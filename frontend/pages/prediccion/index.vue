@@ -1,31 +1,32 @@
 <template>
-  <div class="p-6 space-y-6">
+  <div class="p-4 sm:p-6 space-y-4 sm:space-y-6">
     <!-- Header -->
-    <div class="flex items-start justify-between">
+    <div class="flex flex-col gap-1 sm:flex-row sm:items-start sm:justify-between">
       <div>
-        <h1 class="text-2xl font-bold text-gray-900 dark:text-white">Predicción de presupuesto</h1>
+        <h1 class="text-xl sm:text-2xl font-bold text-gray-900 dark:text-white">Predicción de presupuesto</h1>
         <p class="text-sm text-gray-500 dark:text-gray-400 mt-1">
           Proyección basada en el historial de ejecución usando Exponential Smoothing
         </p>
       </div>
-      <UBadge v-if="resultado" color="gray" variant="outline" class="mt-1">
+      <UBadge v-if="resultado" color="gray" variant="outline" class="self-start sm:mt-1">
         Generado {{ horaGenerado }}
       </UBadge>
     </div>
 
     <!-- Selector de mes/año -->
     <UCard>
-      <div class="flex flex-wrap items-end gap-4">
+      <div class="grid grid-cols-2 gap-3 sm:flex sm:flex-wrap sm:items-end sm:gap-4">
         <UFormGroup label="Año objetivo">
-          <USelect v-model="form.anio" :options="aniosOpciones" value-attribute="value" option-attribute="label" class="w-32" />
+          <USelect v-model="form.anio" :options="aniosOpciones" value-attribute="value" option-attribute="label" class="w-full sm:w-32" />
         </UFormGroup>
         <UFormGroup label="Mes objetivo">
-          <USelect v-model="form.mes" :options="mesesOpciones" value-attribute="value" option-attribute="label" class="w-40" />
+          <USelect v-model="form.mes" :options="mesesOpciones" value-attribute="value" option-attribute="label" class="w-full sm:w-40" />
         </UFormGroup>
         <UButton
           icon="i-heroicons-sparkles"
           :loading="cargando"
           :disabled="!clienteId"
+          class="col-span-2 sm:col-span-1"
           @click="predecir"
         >
           Generar predicción
@@ -40,8 +41,8 @@
     <UAlert v-else-if="errorMsg" color="red" :description="errorMsg" />
 
     <!-- Loading -->
-    <div v-else-if="cargando" class="flex flex-col items-center justify-center py-16 gap-3">
-      <UIcon name="i-heroicons-arrow-path" class="w-8 h-8 animate-spin text-primary-500" />
+    <div v-else-if="cargando" class="flex flex-col items-center justify-center py-16 gap-3" role="status" aria-label="Calculando predicción">
+      <UIcon name="i-heroicons-arrow-path" class="w-8 h-8 animate-spin text-primary-500" aria-hidden="true" />
       <p class="text-sm text-gray-500">Calculando predicción con Exponential Smoothing…</p>
     </div>
 
@@ -66,7 +67,12 @@
       <div v-for="cat in resultado.categorias" :key="cat.nombre">
         <UCard>
           <template #header>
-            <div class="flex items-center justify-between cursor-pointer" @click="toggleCat(cat.nombre)">
+            <button
+              class="flex items-center justify-between w-full text-left"
+              :aria-expanded="abiertos.has(cat.nombre)"
+              :aria-controls="`pred-table-${cat.nombre}`"
+              @click="toggleCat(cat.nombre)"
+            >
               <div class="flex items-center gap-3">
                 <h3 class="text-sm font-bold text-gray-800 dark:text-gray-200 uppercase tracking-wide">
                   {{ cat.nombre_display }}
@@ -78,21 +84,22 @@
               <UIcon
                 :name="abiertos.has(cat.nombre) ? 'i-heroicons-chevron-up' : 'i-heroicons-chevron-down'"
                 class="w-4 h-4 text-gray-400"
+                aria-hidden="true"
               />
-            </div>
+            </button>
           </template>
 
-          <div v-if="abiertos.has(cat.nombre)" class="overflow-x-auto">
+          <div v-if="abiertos.has(cat.nombre)" :id="`pred-table-${cat.nombre}`" class="overflow-x-auto">
             <table class="w-full text-xs">
               <thead>
                 <tr class="border-b border-gray-200 dark:border-gray-700">
-                  <th class="text-left py-2 pr-4 font-medium text-gray-500 min-w-[180px]">Rubro</th>
-                  <th class="text-center py-2 px-3 font-medium text-gray-500">Historial reciente</th>
-                  <th class="text-right py-2 px-3 font-medium text-gray-500 min-w-[110px]">Predicción</th>
-                  <th class="text-right py-2 px-3 font-medium text-gray-500 min-w-[150px]">Rango estimado</th>
-                  <th class="text-center py-2 px-2 font-medium text-gray-500">Tendencia</th>
-                  <th class="text-center py-2 px-2 font-medium text-gray-500">Confianza</th>
-                  <th class="text-right py-2 pl-2 font-medium text-gray-500">Datos</th>
+                  <th scope="col" class="text-left py-2 pr-4 font-medium text-gray-500 min-w-[180px]">Rubro</th>
+                  <th scope="col" class="text-center py-2 px-3 font-medium text-gray-500">Historial reciente</th>
+                  <th scope="col" class="text-right py-2 px-3 font-medium text-gray-500 min-w-[110px]">Predicción</th>
+                  <th scope="col" class="text-right py-2 px-3 font-medium text-gray-500 min-w-[150px]">Rango estimado</th>
+                  <th scope="col" class="text-center py-2 px-2 font-medium text-gray-500">Tendencia</th>
+                  <th scope="col" class="text-center py-2 px-2 font-medium text-gray-500">Confianza</th>
+                  <th scope="col" class="text-right py-2 pl-2 font-medium text-gray-500">Datos</th>
                 </tr>
               </thead>
               <tbody>
@@ -111,7 +118,7 @@
                         :key="i"
                         class="text-gray-400 dark:text-gray-500"
                         :class="{ 'font-medium text-gray-600 dark:text-gray-300': i === rub.ultimos_valores.length - 1 }"
-                      >{{ fmtCorto(v) }}<span v-if="i < rub.ultimos_valores.length - 1" class="mx-0.5 text-gray-300">→</span></span>
+                      >{{ fmtCorto(v) }}<span v-if="i < rub.ultimos_valores.length - 1" class="mx-0.5 text-gray-300" aria-hidden="true">→</span></span>
                     </div>
                     <span v-else class="text-gray-300 dark:text-gray-600">Sin datos</span>
                   </td>
@@ -131,14 +138,15 @@
 
                   <!-- Tendencia -->
                   <td class="py-2 px-2 text-center">
-                    <span v-if="rub.n_datos >= 2" :title="rub.tendencia">
+                    <span v-if="rub.n_datos >= 2">
                       <UIcon
                         :name="iconTendencia(rub.tendencia)"
                         class="w-4 h-4"
                         :class="colorTendencia(rub.tendencia, cat.nombre)"
+                        :aria-label="rub.tendencia === 'ALZA' ? 'Tendencia al alza' : rub.tendencia === 'BAJA' ? 'Tendencia a la baja' : 'Tendencia estable'"
                       />
                     </span>
-                    <span v-else class="text-gray-300">—</span>
+                    <span v-else class="text-gray-300" aria-hidden="true">—</span>
                   </td>
 
                   <!-- Confianza -->
@@ -174,7 +182,7 @@ import type { CategoriaPrediccion, PrediccionResponse, Tendencia } from '~/types
 const { get } = useApi()
 const { resolver: resolverClienteId } = useClienteId()
 
-const MESES = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre']
+const MESES = useMeses().MESES_COMPLETOS
 
 const hoy = new Date()
 // Sugerir el mes siguiente como objetivo por defecto

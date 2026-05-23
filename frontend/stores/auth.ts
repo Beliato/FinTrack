@@ -52,5 +52,9 @@ export const useAuthStore = defineStore('auth', () => {
     navigateTo('/login')
   }
 
-  return { usuario, token, isAuthenticated, isAsesor, isCliente, login, fetchMe, logout }
+  function updateUser(data: Partial<Usuario>) {
+    if (usuario.value) Object.assign(usuario.value, data)
+  }
+
+  return { usuario, token, isAuthenticated, isAsesor, isCliente, login, fetchMe, logout, updateUser }
 })

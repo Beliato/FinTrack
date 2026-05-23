@@ -1,6 +1,6 @@
 from datetime import date
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.models.presupuesto import NombreCategoria, TipoMovimiento
 from app.models.usuario import Moneda
@@ -20,6 +20,9 @@ class ValorMensualUpdate(BaseModel):
 
 class ValorPresupuestadoUpdate(BaseModel):
     presupuestado: float | None = None
+
+
+MES_FIELD = Field(ge=1, le=12, description="Mes del año (1-12)")
 
 
 class RubroCreate(BaseModel):
@@ -87,20 +90,22 @@ class ResumenAnual(BaseModel):
 
 class MovimientoCreate(BaseModel):
     rubro_id: int
-    mes: int
+    mes: int = MES_FIELD
     tipo: TipoMovimiento = TipoMovimiento.GASTO
-    monto: float
+    monto: float = Field(gt=0)
     descripcion: str | None = None
     fecha: date
+    recurrente: bool = False
 
 
 class MovimientoUpdate(BaseModel):
     rubro_id: int | None = None
-    mes: int | None = None
+    mes: int | None = Field(default=None, ge=1, le=12)
     tipo: TipoMovimiento | None = None
-    monto: float | None = None
+    monto: float | None = Field(default=None, gt=0)
     descripcion: str | None = None
     fecha: date | None = None
+    recurrente: bool | None = None
 
 
 class MovimientoOut(BaseModel):
@@ -111,5 +116,13 @@ class MovimientoOut(BaseModel):
     monto: float
     descripcion: str | None
     fecha: date
+    recurrente: bool
 
     model_config = {"from_attributes": True}
+
+
+class MovimientosPaginados(BaseModel):
+    items: list[MovimientoOut]
+    total: int
+    pagina: int
+    total_paginas: int

@@ -4,43 +4,42 @@
       <template #header>
         <div class="flex items-center justify-between">
           <h3 class="text-base font-semibold text-gray-900 dark:text-white">Editar movimiento</h3>
-          <UButton icon="i-heroicons-x-mark" color="gray" variant="ghost" size="xs" @click="abierto = false" />
+          <UButton icon="i-heroicons-x-mark" color="gray" variant="ghost" size="xs" aria-label="Cerrar modal" @click="abierto = false" />
         </div>
       </template>
 
       <div class="space-y-4">
         <!-- Tipo -->
-        <div>
-          <label class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Tipo</label>
-          <div class="flex gap-2">
+        <fieldset>
+          <legend class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Tipo</legend>
+          <div class="flex gap-2" role="group">
             <UButton
               size="sm"
               :color="form.tipo === 'GASTO' ? 'red' : 'gray'"
               :variant="form.tipo === 'GASTO' ? 'solid' : 'outline'"
+              :aria-pressed="form.tipo === 'GASTO'"
               @click="form.tipo = 'GASTO'"
             >
-              <UIcon name="i-heroicons-arrow-trending-down" class="w-4 h-4 mr-1" />
+              <UIcon name="i-heroicons-arrow-trending-down" class="w-4 h-4 mr-1" aria-hidden="true" />
               Gasto
             </UButton>
             <UButton
               size="sm"
               :color="form.tipo === 'INGRESO' ? 'green' : 'gray'"
               :variant="form.tipo === 'INGRESO' ? 'solid' : 'outline'"
+              :aria-pressed="form.tipo === 'INGRESO'"
               @click="form.tipo = 'INGRESO'"
             >
-              <UIcon name="i-heroicons-arrow-trending-up" class="w-4 h-4 mr-1" />
+              <UIcon name="i-heroicons-arrow-trending-up" class="w-4 h-4 mr-1" aria-hidden="true" />
               Ingreso
             </UButton>
           </div>
-        </div>
+        </fieldset>
 
         <UFormGroup label="Monto">
-          <UInput
-            v-model="form.monto"
-            type="number"
-            placeholder="0"
-            :leading="moneda === 'CRC' ? '₡' : '$'"
-          />
+          <UInput v-model="form.monto" type="number" placeholder="0">
+            <template #leading><span class="text-gray-400 text-sm">{{ moneda === 'CRC' ? '₡' : '$' }}</span></template>
+          </UInput>
         </UFormGroup>
 
         <UFormGroup label="Descripción">

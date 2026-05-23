@@ -1,6 +1,10 @@
+import csv
+import io
+import math
 from datetime import date
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Path, Query
+from fastapi.responses import StreamingResponse
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
@@ -12,15 +16,16 @@ from app.models.presupuesto import (
 )
 from app.models.usuario import Usuario
 from app.schemas.presupuesto import (
-    MovimientoCreate, MovimientoOut, MovimientoUpdate,
+    MovimientoCreate, MovimientoOut, MovimientosPaginados, MovimientoUpdate,
     PresupuestoCreate, PresupuestoOut, ResumenAnual, ResumenMensual,
     RubroCreate, RubroOut, ValorMensualUpdate, ValorPresupuestadoUpdate,
 )
+from app.models.usuario import Moneda
+from app.services.presupuesto_service import (
+    CATEGORIAS_AHORRO, CATEGORIAS_INGRESO, PLANTILLA_PRESUPUESTO, calcular_resumen_anual,
+)
 
 router = APIRouter(prefix="/presupuesto", tags=["presupuesto"])
-
-CATEGORIAS_INGRESO = {NombreCategoria.INGRESOS}
-CATEGORIAS_AHORRO = {NombreCategoria.AHORROS_PROVISIONES}
 
 
 # ── Helpers de ownership ──────────────────────────────────────────────────────
@@ -141,11 +146,49 @@ def crear_o_actualizar_presupuesto(
     return presupuesto
 
 
+@router.post("/{cliente_id}/{anio}/desde-plantilla", response_model=PresupuestoOut, status_code=201)
+def crear_desde_plantilla(
+    cliente_id: int,
+    anio: int,
+    moneda: Moneda = Query(default=Moneda.CRC),
+    current_user: Usuario = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Crea un presupuesto con categorías y rubros predefinidos como punto de partida."""
+    check_acceso_cliente(cliente_id, current_user, db)
+
+    existente = db.query(Presupuesto).filter(
+        Presupuesto.cliente_id == cliente_id,
+        Presupuesto.anio == anio,
+    ).first()
+    if existente:
+        raise HTTPException(status_code=409, detail=f"Ya existe un presupuesto para {anio}")
+
+    presupuesto = Presupuesto(cliente_id=cliente_id, anio=anio, moneda=moneda)
+    db.add(presupuesto)
+    db.flush()
+
+    for orden_cat, (nombre_cat, rubros) in enumerate(PLANTILLA_PRESUPUESTO):
+        cat = CategoriaPresupuesto(
+            presupuesto_id=presupuesto.id,
+            nombre=nombre_cat,
+            orden=orden_cat,
+        )
+        db.add(cat)
+        db.flush()
+        for orden_rub, nombre_rub in enumerate(rubros):
+            db.add(RubroPresupuesto(categoria_id=cat.id, nombre=nombre_rub, orden=orden_rub))
+
+    db.commit()
+    db.refresh(presupuesto)
+    return presupuesto
+
+
 @router.patch("/ejecucion/{rubro_id}/{mes}", response_model=dict)
 def actualizar_ejecucion(
     rubro_id: int,
-    mes: int,
-    body: ValorMensualUpdate,
+    mes: int = Path(ge=1, le=12),
+    body: ValorMensualUpdate = ...,
     current_user: Usuario = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -168,8 +211,8 @@ def actualizar_ejecucion(
 @router.patch("/presupuestado/{rubro_id}/{mes}", response_model=dict)
 def actualizar_presupuestado(
     rubro_id: int,
-    mes: int,
-    body: ValorPresupuestadoUpdate,
+    mes: int = Path(ge=1, le=12),
+    body: ValorPresupuestadoUpdate = ...,
     current_user: Usuario = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -239,6 +282,7 @@ def crear_movimiento(
         monto=body.monto,
         descripcion=body.descripcion,
         fecha=body.fecha,
+        recurrente=body.recurrente,
     )
     db.add(mov)
     db.flush()
@@ -263,27 +307,63 @@ def crear_movimiento(
     return mov
 
 
-@router.get("/{cliente_id}/{anio}/movimientos", response_model=list[MovimientoOut])
-def listar_movimientos(
-    cliente_id: int,
-    anio: int,
-    mes: int | None = None,
-    current_user: Usuario = Depends(get_current_user),
-    db: Session = Depends(get_db),
-):
-    check_acceso_cliente(cliente_id, current_user, db)
+def _rubro_ids_de_presupuesto(cliente_id: int, anio: int, db: Session) -> list[int]:
     presupuesto = db.query(Presupuesto).filter(
         Presupuesto.cliente_id == cliente_id,
         Presupuesto.anio == anio,
     ).first()
     if not presupuesto:
         raise HTTPException(status_code=404, detail="Presupuesto no encontrado")
+    return [r.id for cat in presupuesto.categorias for r in cat.rubros]
 
-    rubro_ids = [
-        r.id
-        for cat in presupuesto.categorias
-        for r in cat.rubros
-    ]
+
+@router.get("/{cliente_id}/{anio}/movimientos", response_model=MovimientosPaginados)
+def listar_movimientos(
+    cliente_id: int,
+    anio: int,
+    mes: int | None = Query(default=None, ge=1, le=12),
+    search: str | None = Query(default=None, max_length=100),
+    pagina: int = Query(default=1, ge=1),
+    limite: int = Query(default=50, ge=1, le=200),
+    current_user: Usuario = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    check_acceso_cliente(cliente_id, current_user, db)
+    rubro_ids = _rubro_ids_de_presupuesto(cliente_id, anio, db)
+
+    q = db.query(MovimientoPresupuesto).filter(
+        MovimientoPresupuesto.rubro_id.in_(rubro_ids)
+    )
+    if mes is not None:
+        q = q.filter(MovimientoPresupuesto.mes == mes)
+    if search:
+        q = q.filter(MovimientoPresupuesto.descripcion.ilike(f"%{search}%"))
+
+    total = q.count()
+    items = (
+        q.order_by(MovimientoPresupuesto.fecha.desc(), MovimientoPresupuesto.id.desc())
+        .offset((pagina - 1) * limite)
+        .limit(limite)
+        .all()
+    )
+    return MovimientosPaginados(
+        items=items,
+        total=total,
+        pagina=pagina,
+        total_paginas=max(1, math.ceil(total / limite)),
+    )
+
+
+@router.get("/{cliente_id}/{anio}/movimientos/csv")
+def exportar_movimientos_csv(
+    cliente_id: int,
+    anio: int,
+    mes: int | None = Query(default=None, ge=1, le=12),
+    current_user: Usuario = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    check_acceso_cliente(cliente_id, current_user, db)
+    rubro_ids = _rubro_ids_de_presupuesto(cliente_id, anio, db)
 
     q = db.query(MovimientoPresupuesto).filter(
         MovimientoPresupuesto.rubro_id.in_(rubro_ids)
@@ -291,7 +371,21 @@ def listar_movimientos(
     if mes is not None:
         q = q.filter(MovimientoPresupuesto.mes == mes)
 
-    return q.order_by(MovimientoPresupuesto.fecha.desc(), MovimientoPresupuesto.id.desc()).all()
+    movimientos = q.order_by(MovimientoPresupuesto.fecha.desc()).all()
+
+    output = io.StringIO()
+    writer = csv.writer(output)
+    writer.writerow(["id", "fecha", "mes", "tipo", "monto", "descripcion", "rubro_id"])
+    for m in movimientos:
+        writer.writerow([m.id, m.fecha, m.mes, m.tipo, m.monto, m.descripcion or "", m.rubro_id])
+
+    output.seek(0)
+    filename = f"movimientos_{anio}{f'_mes{mes}' if mes else ''}.csv"
+    return StreamingResponse(
+        iter([output.getvalue()]),
+        media_type="text/csv",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
 
 
 @router.patch("/movimiento/{movimiento_id}", response_model=MovimientoOut)
@@ -312,6 +406,7 @@ def actualizar_movimiento(
     if body.monto is not None: mov.monto = body.monto
     if body.descripcion is not None: mov.descripcion = body.descripcion
     if body.fecha is not None: mov.fecha = body.fecha
+    if body.recurrente is not None: mov.recurrente = body.recurrente
     db.flush()
 
     # Recalcular ejecutado en los rubros/meses afectados
@@ -363,6 +458,187 @@ def eliminar_movimiento(
     db.commit()
 
 
+@router.post("/{cliente_id}/{anio}/{mes}/aplicar-recurrentes")
+def aplicar_recurrentes(
+    cliente_id: int,
+    anio: int,
+    mes: int = Path(ge=1, le=12),
+    current_user: Usuario = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Copia movimientos recurrentes del mes anterior al mes actual (si no existen ya)."""
+    check_acceso_cliente(cliente_id, current_user, db)
+
+    # Determinar mes y año de origen
+    if mes == 1:
+        mes_origen, anio_origen = 12, anio - 1
+    else:
+        mes_origen, anio_origen = mes - 1, anio
+
+    # Obtener rubro_ids del presupuesto de origen
+    presupuesto_origen = db.query(Presupuesto).filter(
+        Presupuesto.cliente_id == cliente_id,
+        Presupuesto.anio == anio_origen,
+    ).first()
+    if not presupuesto_origen:
+        return {"creados": 0, "movimientos": []}
+
+    rubro_ids_origen = [r.id for cat in presupuesto_origen.categorias for r in cat.rubros]
+
+    # Movimientos recurrentes del mes anterior
+    movimientos_origen = db.query(MovimientoPresupuesto).filter(
+        MovimientoPresupuesto.rubro_id.in_(rubro_ids_origen),
+        MovimientoPresupuesto.mes == mes_origen,
+        MovimientoPresupuesto.recurrente == True,  # noqa: E712
+    ).all()
+
+    if not movimientos_origen:
+        return {"creados": 0, "movimientos": []}
+
+    # Rubro_ids válidos para el mes destino (del presupuesto del año actual)
+    presupuesto_destino = db.query(Presupuesto).filter(
+        Presupuesto.cliente_id == cliente_id,
+        Presupuesto.anio == anio,
+    ).first()
+    rubro_ids_destino = (
+        {r.id for cat in presupuesto_destino.categorias for r in cat.rubros}
+        if presupuesto_destino else set()
+    )
+
+    fecha_destino = date(anio, mes, 1)
+    creados = []
+
+    for orig in movimientos_origen:
+        # Usar el mismo rubro_id si existe en el presupuesto destino, si no saltar
+        rubro_id_destino = orig.rubro_id if orig.rubro_id in rubro_ids_destino else None
+        if rubro_id_destino is None:
+            continue
+
+        # Verificar duplicado: mismo rubro_id, tipo, descripción en mes destino
+        existe = db.query(MovimientoPresupuesto).filter(
+            MovimientoPresupuesto.rubro_id == rubro_id_destino,
+            MovimientoPresupuesto.mes == mes,
+            MovimientoPresupuesto.tipo == orig.tipo,
+            MovimientoPresupuesto.descripcion == orig.descripcion,
+        ).first()
+        if existe:
+            continue
+
+        nuevo = MovimientoPresupuesto(
+            rubro_id=rubro_id_destino,
+            mes=mes,
+            tipo=orig.tipo,
+            monto=orig.monto,
+            descripcion=orig.descripcion,
+            fecha=fecha_destino,
+            recurrente=orig.recurrente,
+        )
+        db.add(nuevo)
+        db.flush()
+
+        # Recalcular ejecutado del rubro/mes destino
+        total = db.query(func.sum(MovimientoPresupuesto.monto)).filter(
+            MovimientoPresupuesto.rubro_id == rubro_id_destino,
+            MovimientoPresupuesto.mes == mes,
+        ).scalar() or 0
+        valor = db.query(ValorMensual).filter(
+            ValorMensual.rubro_id == rubro_id_destino,
+            ValorMensual.mes == mes,
+        ).first()
+        if valor:
+            valor.ejecutado = float(total)
+        else:
+            db.add(ValorMensual(rubro_id=rubro_id_destino, mes=mes, ejecutado=float(total)))
+
+        creados.append(nuevo)
+
+    db.commit()
+    for m in creados:
+        db.refresh(m)
+
+    return {
+        "creados": len(creados),
+        "movimientos": [MovimientoOut.model_validate(m) for m in creados],
+    }
+
+
+_EXCLUIR_ALERTAS = {NombreCategoria.INGRESOS, NombreCategoria.AHORROS_PROVISIONES}
+
+
+@router.get("/{cliente_id}/{anio}/{mes}/alertas")
+def alertas_mes(
+    cliente_id: int,
+    anio: int,
+    mes: int = Path(..., ge=1, le=12),
+    current_user: Usuario = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Retorna categorías de gasto que superaron el 80% o 100% del presupuesto en el mes."""
+    check_acceso_cliente(cliente_id, current_user, db)
+    presupuesto = db.query(Presupuesto).filter(
+        Presupuesto.cliente_id == cliente_id,
+        Presupuesto.anio == anio,
+    ).first()
+    if not presupuesto:
+        return []
+
+    alertas = []
+    for cat in presupuesto.categorias:
+        if cat.nombre in _EXCLUIR_ALERTAS:
+            continue
+        pres_total = sum(
+            float(v.presupuestado or 0)
+            for r in cat.rubros for v in r.valores if v.mes == mes
+        )
+        ejec_total = sum(
+            float(v.ejecutado or 0)
+            for r in cat.rubros for v in r.valores if v.mes == mes
+        )
+        if pres_total <= 0:
+            continue
+        pct = ejec_total / pres_total
+        if pct >= 0.8:
+            alertas.append({
+                "categoria": cat.nombre,
+                "presupuestado": round(pres_total, 2),
+                "ejecutado": round(ejec_total, 2),
+                "porcentaje": round(pct * 100, 1),
+                "nivel": "danger" if pct >= 1.0 else "warning",
+            })
+
+    return sorted(alertas, key=lambda x: x["porcentaje"], reverse=True)
+
+
+@router.get("/{cliente_id}/{anio}/tendencia")
+def tendencia_anual(
+    cliente_id: int,
+    anio: int,
+    current_user: Usuario = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Retorna ejecutado y presupuestado por categoría para los 12 meses."""
+    check_acceso_cliente(cliente_id, current_user, db)
+    presupuesto = db.query(Presupuesto).filter(
+        Presupuesto.cliente_id == cliente_id,
+        Presupuesto.anio == anio,
+    ).first()
+    if not presupuesto:
+        raise HTTPException(status_code=404, detail="Presupuesto no encontrado")
+
+    categorias = []
+    for cat in presupuesto.categorias:
+        if cat.nombre in _EXCLUIR_ALERTAS:
+            continue
+        meses_data = []
+        for mes in range(1, 13):
+            pres = sum(float(v.presupuestado or 0) for r in cat.rubros for v in r.valores if v.mes == mes)
+            ejec = sum(float(v.ejecutado or 0) for r in cat.rubros for v in r.valores if v.mes == mes)
+            meses_data.append({"mes": mes, "presupuestado": round(pres, 2), "ejecutado": round(ejec, 2)})
+        categorias.append({"nombre": cat.nombre, "meses": meses_data})
+
+    return {"anio": anio, "moneda": presupuesto.moneda, "categorias": categorias}
+
+
 @router.get("/{cliente_id}/{anio}/resumen", response_model=ResumenAnual)
 def resumen_anual(
     cliente_id: int,
@@ -378,35 +654,4 @@ def resumen_anual(
     if not presupuesto:
         raise HTTPException(status_code=404, detail="Presupuesto no encontrado")
 
-    meses = []
-    for mes in range(1, 13):
-        total_ingresos = 0.0
-        total_ahorros = 0.0
-        total_gastos = 0.0
-
-        for cat in presupuesto.categorias:
-            total_cat = sum(
-                float(v.ejecutado or v.presupuestado or 0)
-                for r in cat.rubros
-                for v in r.valores
-                if v.mes == mes
-            )
-            if cat.nombre in CATEGORIAS_INGRESO:
-                total_ingresos += total_cat
-            elif cat.nombre in CATEGORIAS_AHORRO:
-                total_ahorros += total_cat
-            else:
-                total_gastos += total_cat
-
-        saldo = total_ingresos - total_ahorros - total_gastos
-        estado = "SUPERAVIT" if saldo > 0 else ("DEFICIT" if saldo < 0 else "EQUILIBRIO")
-        meses.append(ResumenMensual(
-            mes=mes,
-            total_ingresos=total_ingresos,
-            total_ahorros=total_ahorros,
-            total_gastos=total_gastos,
-            saldo=saldo,
-            estado=estado,
-        ))
-
-    return ResumenAnual(anio=anio, moneda=presupuesto.moneda, meses=meses)
+    return calcular_resumen_anual(presupuesto)

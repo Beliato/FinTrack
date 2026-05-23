@@ -1,7 +1,7 @@
 from datetime import date, datetime, timezone
 import enum
 
-from sqlalchemy import Date, DateTime, Enum, ForeignKey, Integer, Numeric, String, UniqueConstraint
+from sqlalchemy import Boolean, Date, DateTime, Enum, ForeignKey, Integer, Numeric, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
@@ -101,6 +101,7 @@ class MovimientoPresupuesto(Base):
     monto: Mapped[float] = mapped_column(Numeric(15, 2), nullable=False)
     descripcion: Mapped[str | None] = mapped_column(String(500))
     fecha: Mapped[date] = mapped_column(Date, nullable=False)
+    recurrente: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
     )

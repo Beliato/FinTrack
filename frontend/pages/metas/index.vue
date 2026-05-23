@@ -1,22 +1,22 @@
 <template>
-  <div class="p-6 space-y-6">
+  <div class="p-4 sm:p-6 space-y-4 sm:space-y-6">
     <div class="flex items-center justify-between">
-      <h1 class="text-2xl font-bold text-gray-900 dark:text-white">Mis Metas</h1>
+      <h1 class="text-xl sm:text-2xl font-bold text-gray-900 dark:text-white">Mis Metas</h1>
       <UButton icon="i-heroicons-plus" size="sm" @click="abrirModalNuevo">Nueva meta</UButton>
     </div>
 
-    <div v-if="loading" class="flex justify-center py-12">
-      <UIcon name="i-heroicons-arrow-path" class="w-8 h-8 animate-spin text-primary-500" />
+    <div v-if="loading" class="flex justify-center py-12" role="status" aria-label="Cargando metas">
+      <UIcon name="i-heroicons-arrow-path" class="w-8 h-8 animate-spin text-primary-500" aria-hidden="true" />
     </div>
 
     <UAlert v-else-if="!metas.length" color="blue" icon="i-heroicons-information-circle" description="No hay metas definidas aún." />
 
     <template v-else>
       <div v-for="(grupo, plazo) in metasAgrupadas" :key="plazo" class="space-y-3">
-        <h2 class="text-sm font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide">
+        <h2 class="text-xs sm:text-sm font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide">
           {{ PLAZO_LABELS[plazo as Plazo] }}
         </h2>
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
           <UCard v-for="meta in grupo" :key="meta.id">
             <div class="space-y-3">
               <!-- Header -->
@@ -27,20 +27,20 @@
                     <UIcon name="i-heroicons-link" class="w-3 h-3 inline mr-1" />{{ meta.rubro_nombre }}
                   </p>
                 </div>
-                <div class="flex items-center gap-1 shrink-0">
+                <div class="flex items-center gap-1 shrink-0 flex-wrap justify-end">
                   <UBadge v-if="meta.en_progreso" color="green" variant="subtle" size="xs">En progreso</UBadge>
                   <UBadge :color="meta.tipo_seguimiento === 'CREDITO' ? 'red' : 'blue'" variant="subtle" size="xs">
                     {{ meta.tipo_seguimiento === 'CREDITO' ? 'Crédito' : 'Ahorro' }}
                   </UBadge>
-                  <UButton icon="i-heroicons-pencil" color="gray" variant="ghost" size="xs" @click="abrirModalEditar(meta)" />
-                  <UButton icon="i-heroicons-trash" color="red" variant="ghost" size="xs" @click="confirmarEliminar(meta)" />
+                  <UButton icon="i-heroicons-pencil" color="gray" variant="ghost" size="xs" :aria-label="`Editar meta: ${meta.nombre}`" @click="abrirModalEditar(meta)" />
+                  <UButton icon="i-heroicons-trash" color="red" variant="ghost" size="xs" :aria-label="`Eliminar meta: ${meta.nombre}`" @click="confirmarEliminar(meta)" />
                 </div>
               </div>
 
               <!-- Info -->
               <div class="grid grid-cols-2 gap-2 text-xs text-gray-500 dark:text-gray-400">
-                <span v-if="meta.anio_objetivo">📅 Año {{ meta.anio_objetivo }}</span>
-                <span v-if="meta.valor_objetivo">🎯 {{ formatMoneda(meta.valor_objetivo, meta.moneda) }}</span>
+                <span v-if="meta.anio_objetivo"><span aria-hidden="true">📅 </span>Año {{ meta.anio_objetivo }}</span>
+                <span v-if="meta.valor_objetivo"><span aria-hidden="true">🎯 </span>{{ formatMoneda(meta.valor_objetivo, meta.moneda) }}</span>
                 <span v-if="meta.descripcion" class="col-span-2 text-gray-400 italic truncate">{{ meta.descripcion }}</span>
               </div>
 
@@ -50,31 +50,26 @@
                   <span>Bolsillo: {{ formatMoneda(meta.saldo_bolsillo, meta.moneda) }}</span>
                   <span class="font-medium">{{ procentaje(meta.saldo_bolsillo, meta.valor_objetivo) }}%</span>
                 </div>
-                <UProgress :value="procentaje(meta.saldo_bolsillo, meta.valor_objetivo)" color="primary" />
+                <UProgress :value="procentaje(meta.saldo_bolsillo, meta.valor_objetivo)" color="primary" :aria-label="`Progreso ${meta.nombre}: ${procentaje(meta.saldo_bolsillo, meta.valor_objetivo)}%`" />
               </div>
 
-              <!-- Progreso desde rubro del presupuesto -->
+              <!-- Progreso desde rubro -->
               <div v-else-if="meta.acumulado_rubro != null && meta.valor_objetivo">
                 <template v-if="meta.tipo_seguimiento === 'AHORRO'">
                   <div class="flex justify-between text-xs mb-1">
                     <span class="text-gray-500">Acumulado: <span class="font-medium text-green-600 dark:text-green-400">{{ formatMoneda(meta.acumulado_rubro, meta.moneda) }}</span></span>
                     <span class="text-gray-500">{{ procentaje(meta.acumulado_rubro, meta.valor_objetivo) }}%</span>
                   </div>
-                  <UProgress :value="procentaje(meta.acumulado_rubro, meta.valor_objetivo)" color="green" />
-                  <p class="text-xs text-gray-400 mt-1">
-                    Falta: {{ formatMoneda(Math.max(0, meta.valor_objetivo - meta.acumulado_rubro), meta.moneda) }}
-                  </p>
+                  <UProgress :value="procentaje(meta.acumulado_rubro, meta.valor_objetivo)" color="green" :aria-label="`Progreso ahorro ${meta.nombre}`" />
+                  <p class="text-xs text-gray-400 mt-1">Falta: {{ formatMoneda(Math.max(0, meta.valor_objetivo - meta.acumulado_rubro), meta.moneda) }}</p>
                 </template>
                 <template v-else>
-                  <!-- Crédito: mostrar saldo restante -->
                   <div class="flex justify-between text-xs mb-1">
                     <span class="text-gray-500">Pagado: <span class="font-medium text-blue-600 dark:text-blue-400">{{ formatMoneda(meta.acumulado_rubro, meta.moneda) }}</span></span>
                     <span class="text-gray-500">{{ procentaje(meta.acumulado_rubro, meta.valor_objetivo) }}%</span>
                   </div>
-                  <UProgress :value="procentaje(meta.acumulado_rubro, meta.valor_objetivo)" color="blue" />
-                  <p class="text-xs text-gray-400 mt-1">
-                    Saldo restante: {{ formatMoneda(Math.max(0, meta.valor_objetivo - meta.acumulado_rubro), meta.moneda) }}
-                  </p>
+                  <UProgress :value="procentaje(meta.acumulado_rubro, meta.valor_objetivo)" color="blue" :aria-label="`Progreso pago ${meta.nombre}`" />
+                  <p class="text-xs text-gray-400 mt-1">Saldo restante: {{ formatMoneda(Math.max(0, meta.valor_objetivo - meta.acumulado_rubro), meta.moneda) }}</p>
                 </template>
               </div>
             </div>
@@ -111,13 +106,13 @@
             <USelect v-model="form.moneda" :options="monedaOpciones" class="w-full" />
           </UFormGroup>
 
-          <!-- Tipo de seguimiento -->
           <UFormGroup label="Tipo de seguimiento">
             <div class="flex gap-2">
               <UButton
                 size="sm"
                 :color="form.tipo_seguimiento === 'AHORRO' ? 'green' : 'gray'"
                 :variant="form.tipo_seguimiento === 'AHORRO' ? 'solid' : 'outline'"
+                class="flex-1"
                 @click="form.tipo_seguimiento = 'AHORRO'"
               >
                 <UIcon name="i-heroicons-arrow-trending-up" class="w-4 h-4 mr-1" /> Ahorro
@@ -126,6 +121,7 @@
                 size="sm"
                 :color="form.tipo_seguimiento === 'CREDITO' ? 'blue' : 'gray'"
                 :variant="form.tipo_seguimiento === 'CREDITO' ? 'solid' : 'outline'"
+                class="flex-1"
                 @click="form.tipo_seguimiento = 'CREDITO'"
               >
                 <UIcon name="i-heroicons-credit-card" class="w-4 h-4 mr-1" /> Crédito
@@ -143,7 +139,7 @@
                   value-attribute="value"
                   option-attribute="label"
                   placeholder="Año..."
-                  class="w-28"
+                  class="w-24 shrink-0"
                   @change="cargarPresupuestoParaRubro"
                 />
                 <USelect
@@ -161,7 +157,7 @@
                 :options="rubrosParaRubro"
                 value-attribute="value"
                 option-attribute="label"
-                placeholder="Selecciona un rubro (opcional)..."
+                placeholder="Seleccioná un rubro (opcional)..."
                 class="w-full"
                 :disabled="!rubrosParaRubro.length"
               />
@@ -169,7 +165,7 @@
                 <UIcon name="i-heroicons-link" class="w-3 h-3" />
                 Los movimientos de ese rubro actualizarán el progreso automáticamente
               </p>
-              <UButton v-if="form.rubro_id" size="xs" color="gray" variant="ghost" @click="form.rubro_id = null">
+              <UButton v-if="form.rubro_id" size="xs" color="gray" variant="ghost" @click="form.rubro_id = undefined">
                 Quitar vínculo
               </UButton>
             </div>
@@ -234,10 +230,9 @@ const guardando = ref(false)
 const editando = ref<Meta | null>(null)
 let clienteId = 0
 
-// Selector de rubro
 const presupuestosDisponibles = ref<Presupuesto[]>([])
 const presupuestoRubro = ref<Presupuesto | null>(null)
-const rubroForm = reactive({ anio: null as number | null, categoriaId: null as number | null })
+const rubroForm = reactive({ anio: undefined as number | undefined, categoriaId: undefined as number | undefined })
 
 const aniosPresupuesto = computed(() =>
   presupuestosDisponibles.value.map(p => ({ value: p.anio, label: String(p.anio) }))
@@ -260,21 +255,20 @@ const rubrosParaRubro = computed(() => {
 async function cargarPresupuestoParaRubro() {
   if (!rubroForm.anio) return
   presupuestoRubro.value = await get<Presupuesto>(`/presupuesto/${clienteId}/${Number(rubroForm.anio)}`)
-  rubroForm.categoriaId = null
-  form.rubro_id = null
+  rubroForm.categoriaId = undefined
+  form.rubro_id = undefined
 }
 
-watch(() => rubroForm.categoriaId, () => { form.rubro_id = null })
+watch(() => rubroForm.categoriaId, () => { form.rubro_id = undefined })
 
-// Form
 const form = reactive({
   nombre: '',
   plazo: 'CORTO' as Plazo,
-  anio_objetivo: null as number | null,
-  valor_objetivo: null as number | null,
+  anio_objetivo: undefined as number | undefined,
+  valor_objetivo: undefined as number | undefined,
   moneda: 'CRC' as Moneda,
   tipo_seguimiento: 'AHORRO' as TipoSeguimiento,
-  rubro_id: null as number | null,
+  rubro_id: undefined as number | undefined,
   descripcion: '',
   en_progreso: false,
 })
@@ -282,15 +276,15 @@ const form = reactive({
 function resetForm() {
   form.nombre = ''
   form.plazo = 'CORTO'
-  form.anio_objetivo = null
-  form.valor_objetivo = null
+  form.anio_objetivo = undefined
+  form.valor_objetivo = undefined
   form.moneda = 'CRC'
   form.tipo_seguimiento = 'AHORRO'
-  form.rubro_id = null
+  form.rubro_id = undefined
   form.descripcion = ''
   form.en_progreso = false
-  rubroForm.anio = null
-  rubroForm.categoriaId = null
+  rubroForm.anio = undefined
+  rubroForm.categoriaId = undefined
   presupuestoRubro.value = null
 }
 
@@ -304,15 +298,15 @@ function abrirModalEditar(meta: Meta) {
   editando.value = meta
   form.nombre = meta.nombre
   form.plazo = meta.plazo
-  form.anio_objetivo = meta.anio_objetivo
-  form.valor_objetivo = meta.valor_objetivo
+  form.anio_objetivo = meta.anio_objetivo ?? undefined
+  form.valor_objetivo = meta.valor_objetivo ?? undefined
   form.moneda = meta.moneda
   form.tipo_seguimiento = meta.tipo_seguimiento
-  form.rubro_id = meta.rubro_id
+  form.rubro_id = meta.rubro_id ?? undefined
   form.descripcion = meta.descripcion ?? ''
   form.en_progreso = meta.en_progreso
-  rubroForm.anio = null
-  rubroForm.categoriaId = null
+  rubroForm.anio = undefined
+  rubroForm.categoriaId = undefined
   presupuestoRubro.value = null
   modalAbierto.value = true
 }
@@ -321,7 +315,7 @@ async function guardar() {
   if (!form.nombre.trim()) return
   guardando.value = true
   try {
-    const payload = { ...form, rubro_id: form.rubro_id ? Number(form.rubro_id) : null }
+    const payload = { ...form, rubro_id: form.rubro_id ? Number(form.rubro_id) : undefined }
     if (editando.value) {
       const actualizada = await put<Meta>(`/metas/${editando.value.id}`, payload)
       const idx = metas.value.findIndex(m => m.id === editando.value!.id)

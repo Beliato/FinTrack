@@ -1,14 +1,14 @@
 <template>
-  <div class="p-6 space-y-4">
+  <div class="p-4 sm:p-6 space-y-4">
     <!-- Header -->
-    <div class="flex items-center justify-between">
+    <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
       <div class="flex items-center gap-3">
-        <NuxtLink to="/presupuesto" class="text-gray-400 hover:text-gray-600">
-          <UIcon name="i-heroicons-arrow-left" class="w-5 h-5" />
+        <NuxtLink to="/presupuesto" class="text-gray-400 hover:text-gray-600 shrink-0" :aria-label="`Volver a la lista de presupuestos`">
+          <UIcon name="i-heroicons-arrow-left" class="w-5 h-5" aria-hidden="true" />
         </NuxtLink>
-        <h1 class="text-2xl font-bold text-gray-900 dark:text-white">Presupuesto {{ anio }}</h1>
+        <h1 class="text-lg sm:text-2xl font-bold text-gray-900 dark:text-white">Presupuesto {{ anio }}</h1>
       </div>
-      <div class="flex items-center gap-3">
+      <div class="flex items-center gap-2 flex-wrap">
         <UBadge v-if="presupuesto" :color="presupuesto.moneda === 'CRC' ? 'blue' : 'green'" variant="subtle">
           {{ presupuesto.moneda }}
         </UBadge>
@@ -20,7 +20,8 @@
           size="sm"
           @click="modalAbierto = true"
         >
-          Agregar gasto / ingreso
+          <span class="hidden sm:inline">Agregar gasto / ingreso</span>
+          <span class="sm:hidden">Agregar</span>
         </UButton>
         <!-- Toggle modo edición -->
         <UButton
@@ -31,7 +32,8 @@
           size="sm"
           @click="modoEdicion = !modoEdicion"
         >
-          {{ modoEdicion ? 'Viendo presupuesto' : 'Editar presupuesto' }}
+          <span class="hidden sm:inline">{{ modoEdicion ? 'Viendo presupuesto' : 'Editar presupuesto' }}</span>
+          <span class="sm:hidden">{{ modoEdicion ? 'Ver' : 'Editar' }}</span>
         </UButton>
       </div>
     </div>
@@ -44,8 +46,19 @@
       description="Modo edición: haz clic en cualquier celda para cambiar el monto presupuestado. Puedes agregar o eliminar rubros en cada categoría."
     />
 
-    <div v-if="loading" class="flex justify-center py-12">
-      <UIcon name="i-heroicons-arrow-path" class="w-8 h-8 animate-spin text-primary-500" />
+    <!-- Banner de cambios sin guardar -->
+    <UAlert
+      v-if="modoEdicion && cambiosSinGuardar"
+      color="orange"
+      icon="i-heroicons-exclamation-circle"
+      title="Cambios sin guardar"
+      description="Tienes cambios pendientes. Cada celda se guarda automáticamente al confirmar o al hacer clic fuera. Si ves este mensaje, verifica que todos los valores se guardaron correctamente."
+    />
+
+    <div v-if="loading" class="space-y-4">
+      <UCard v-for="i in 3" :key="i">
+        <SkeletonTabla :filas="4" :anchos="['30%', '12%', '12%', '12%', '12%', '12%', '12%']" label="Cargando categoría del presupuesto" />
+      </UCard>
     </div>
 
     <UAlert v-else-if="error" color="red" :description="error" />
@@ -57,72 +70,59 @@
           <h2 class="text-sm font-semibold text-gray-700 dark:text-gray-300">Estado por mes</h2>
         </template>
         <div class="flex flex-wrap gap-2">
-          <div
+          <button
             v-for="mes in resumen.meses"
             :key="mes.mes"
-            class="flex flex-col items-center p-2 rounded-lg min-w-[56px] cursor-pointer transition-colors"
+            class="flex flex-col items-center p-2 rounded-lg min-w-[56px] transition-colors"
             :class="[
               mes.estado === 'SUPERAVIT' ? 'bg-green-50 dark:bg-green-900/20' : 'bg-red-50 dark:bg-red-900/20',
               mesSeleccionado === mes.mes ? 'ring-2 ring-primary-400' : ''
             ]"
+            :aria-pressed="mesSeleccionado === mes.mes"
+            :aria-label="`${MESES_CORTOS[mes.mes - 1]}: ${mes.estado === 'SUPERAVIT' ? 'Superávit' : mes.estado === 'DEFICIT' ? 'Déficit' : 'Equilibrio'}`"
             @click="mesSeleccionado = mesSeleccionado === mes.mes ? null : mes.mes"
           >
-            <span class="text-xs text-gray-500 dark:text-gray-400">{{ MESES_CORTOS[mes.mes - 1] }}</span>
-            <EstadoBadge :estado="mes.estado" class="mt-1" />
-          </div>
+            <span class="text-xs text-gray-500 dark:text-gray-400" aria-hidden="true">{{ MESES_CORTOS[mes.mes - 1] }}</span>
+            <EstadoBadge :estado="mes.estado" class="mt-1" aria-hidden="true" />
+          </button>
         </div>
       </UCard>
-
-      <!-- Selector de mes -->
-      <div class="flex items-center gap-2 flex-wrap">
-        <button
-          class="px-3 py-1 rounded-full text-xs font-medium transition-colors"
-          :class="mesSeleccionado === null
-            ? 'bg-primary-500 text-white'
-            : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-700'"
-          @click="mesSeleccionado = null"
-        >
-          Todos
-        </button>
-        <button
-          v-for="(nombre, idx) in MESES_CORTOS"
-          :key="idx"
-          class="px-3 py-1 rounded-full text-xs font-medium transition-colors"
-          :class="mesSeleccionado === idx + 1
-            ? 'bg-primary-500 text-white'
-            : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-700'"
-          @click="mesSeleccionado = mesSeleccionado === idx + 1 ? null : idx + 1"
-        >
-          {{ nombre }}
-        </button>
-      </div>
 
       <!-- Tabla de categorías -->
       <div v-for="cat in presupuesto.categorias" :key="cat.id">
         <UCard>
           <template #header>
-            <div class="flex items-center justify-between cursor-pointer" @click="toggle(cat.id)">
+            <button
+              class="flex items-center justify-between w-full text-left"
+              :aria-expanded="abiertos.has(cat.id)"
+              :aria-controls="`cat-table-${cat.id}`"
+              @click="toggle(cat.id)"
+            >
               <h3 class="text-sm font-bold text-gray-800 dark:text-gray-200 uppercase tracking-wide">
                 {{ CATEGORIA_LABELS[cat.nombre] ?? cat.nombre }}
               </h3>
-              <UIcon :name="abiertos.has(cat.id) ? 'i-heroicons-chevron-up' : 'i-heroicons-chevron-down'" class="w-4 h-4 text-gray-400" />
-            </div>
+              <UIcon :name="abiertos.has(cat.id) ? 'i-heroicons-chevron-up' : 'i-heroicons-chevron-down'" class="w-4 h-4 text-gray-400" aria-hidden="true" />
+            </button>
           </template>
 
-          <div v-if="abiertos.has(cat.id)" class="overflow-x-auto">
+          <div v-if="abiertos.has(cat.id)" :id="`cat-table-${cat.id}`" class="overflow-x-auto">
             <table class="w-full text-xs">
               <thead>
                 <tr class="border-b border-gray-200 dark:border-gray-700">
-                  <th class="text-left py-2 pr-4 font-medium text-gray-600 dark:text-gray-400 min-w-[160px]">Rubro</th>
+                  <th scope="col" class="text-left py-2 pr-4 font-medium text-gray-600 dark:text-gray-400 min-w-[160px]">Rubro</th>
                   <th
                     v-for="m in mesesVisibles"
                     :key="m"
+                    scope="col"
                     class="text-right py-2 px-1 font-medium min-w-[68px]"
                     :class="modoEdicion ? 'text-amber-600 dark:text-amber-400' : 'text-gray-600 dark:text-gray-400'"
                   >
                     {{ MESES_CORTOS[m - 1] }}
                   </th>
-                  <th v-if="modoEdicion" class="w-8" />
+                  <th scope="col" class="text-right py-2 px-1 font-medium text-gray-500 dark:text-gray-500 min-w-[68px] border-l border-gray-200 dark:border-gray-700">
+                    Total año
+                  </th>
+                  <th v-if="modoEdicion" scope="col" class="w-8"><span class="sr-only">Acciones</span></th>
                 </tr>
               </thead>
               <tbody>
@@ -144,16 +144,37 @@
                         : actualizarEjecucion(rub.id, mes, $event)"
                     />
                   </td>
+                  <!-- Total anual del rubro -->
+                  <td class="py-1.5 px-1 text-right border-l border-gray-200 dark:border-gray-700">
+                    <span class="text-xs font-semibold text-gray-600 dark:text-gray-400">
+                      {{ fmtCorto(totalRubro(rub)) }}
+                    </span>
+                  </td>
                   <!-- Botón eliminar rubro -->
                   <td v-if="modoEdicion" class="py-1.5 pl-1">
                     <button
                       class="text-gray-300 hover:text-red-500 transition-colors"
-                      title="Eliminar rubro"
+                      :aria-label="`Eliminar rubro ${rub.nombre}`"
                       @click="eliminarRubro(rub.id, cat.id)"
                     >
-                      <UIcon name="i-heroicons-x-mark" class="w-3.5 h-3.5" />
+                      <UIcon name="i-heroicons-x-mark" class="w-3.5 h-3.5" aria-hidden="true" />
                     </button>
                   </td>
+                </tr>
+                <!-- Fila total categoría -->
+                <tr class="border-t-2 border-gray-300 dark:border-gray-600 bg-gray-50 dark:bg-gray-800/30">
+                  <td class="py-1.5 pr-4 text-xs font-bold text-gray-700 dark:text-gray-300 uppercase tracking-wide">Total</td>
+                  <td v-for="mes in mesesVisibles" :key="mes" class="py-1.5 px-1 text-right">
+                    <span class="text-xs font-bold text-gray-700 dark:text-gray-300">
+                      {{ fmtCorto(totalCategoriaMes(cat, mes)) }}
+                    </span>
+                  </td>
+                  <td class="py-1.5 px-1 text-right border-l border-gray-200 dark:border-gray-700">
+                    <span class="text-xs font-bold text-gray-700 dark:text-gray-300">
+                      {{ fmtCorto(totalCategoriaAnual(cat)) }}
+                    </span>
+                  </td>
+                  <td v-if="modoEdicion" />
                 </tr>
                 <!-- Fila agregar rubro -->
                 <tr v-if="modoEdicion">
@@ -186,42 +207,85 @@
         </UCard>
       </div>
 
+      <!-- Donut distribución de gastos -->
+      <UCard v-if="!modoEdicion && mesSeleccionado && presupuesto">
+        <template #header>
+          <h2 class="text-sm font-semibold text-gray-700 dark:text-gray-300">
+            Distribución de gastos — {{ MESES_CORTOS[mesSeleccionado - 1] }}
+          </h2>
+        </template>
+        <div class="h-64 relative">
+          <DonutCategorias
+            :categorias="presupuesto.categorias"
+            :mes="mesSeleccionado"
+            :moneda="presupuesto.moneda"
+          />
+        </div>
+      </UCard>
+
       <!-- Tabla de movimientos -->
       <UCard v-if="!modoEdicion">
         <template #header>
-          <div class="flex items-center justify-between">
-            <h2 class="text-sm font-semibold text-gray-700 dark:text-gray-300">
-              Movimientos registrados
-              <span v-if="mesSeleccionado" class="ml-1 font-normal text-gray-500">— {{ MESES_CORTOS[mesSeleccionado - 1] }}</span>
-            </h2>
-            <UBadge v-if="movimientosFiltrados.length" color="gray" variant="subtle">
-              {{ movimientosFiltrados.length }}
-            </UBadge>
+          <div class="space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <h2 class="text-sm font-semibold text-gray-700 dark:text-gray-300">
+                Movimientos registrados
+                <span v-if="mesSeleccionado" class="ml-1 font-normal text-gray-500">— {{ MESES_CORTOS[mesSeleccionado - 1] }}</span>
+              </h2>
+              <div class="flex items-center gap-2">
+                <UBadge v-if="movimientosPaginados" color="gray" variant="subtle">{{ movimientosPaginados.total }}</UBadge>
+                <UButton
+                  v-if="mesSeleccionado"
+                  icon="i-heroicons-arrow-path"
+                  color="violet"
+                  variant="ghost"
+                  size="xs"
+                  :loading="aplicandoRecurrentes"
+                  aria-label="Aplicar movimientos recurrentes del mes anterior"
+                  @click="aplicarRecurrentes"
+                >Recurrentes</UButton>
+                <UButton
+                  icon="i-heroicons-arrow-down-tray"
+                  color="gray"
+                  variant="ghost"
+                  size="xs"
+                  :aria-label="`Exportar movimientos a CSV`"
+                  @click="exportarCSV"
+                >CSV</UButton>
+              </div>
+            </div>
+            <UInput
+              v-model="busqueda"
+              icon="i-heroicons-magnifying-glass"
+              placeholder="Buscar por descripción..."
+              size="sm"
+              :loading="loadingMovimientos"
+            />
           </div>
         </template>
 
-        <div v-if="loadingMovimientos" class="flex justify-center py-6">
-          <UIcon name="i-heroicons-arrow-path" class="w-5 h-5 animate-spin text-gray-400" />
+        <div v-if="loadingMovimientos" class="flex justify-center py-6" role="status" aria-label="Cargando movimientos">
+          <UIcon name="i-heroicons-arrow-path" class="w-5 h-5 animate-spin text-gray-400" aria-hidden="true" />
         </div>
-        <p v-else-if="movimientosFiltrados.length === 0" class="text-sm text-gray-400 text-center py-6">
-          No hay movimientos{{ mesSeleccionado ? ' para este mes' : '' }}. Usa "Agregar gasto / ingreso" para registrar uno.
+        <p v-else-if="!movimientosPaginados?.items.length" class="text-sm text-gray-400 text-center py-6">
+          No hay movimientos{{ mesSeleccionado ? ' para este mes' : '' }}{{ busqueda ? ' con esa descripción' : '. Usa "Agregar gasto / ingreso" para registrar uno.' }}
         </p>
         <div v-else class="overflow-x-auto">
           <table class="w-full text-xs">
             <thead>
               <tr class="border-b border-gray-200 dark:border-gray-700">
-                <th class="text-left py-2 pr-3 font-medium text-gray-500">Fecha</th>
-                <th class="text-left py-2 pr-3 font-medium text-gray-500">Tipo</th>
-                <th class="text-left py-2 pr-3 font-medium text-gray-500">Categoría</th>
-                <th class="text-left py-2 pr-3 font-medium text-gray-500">Rubro</th>
-                <th class="text-left py-2 pr-3 font-medium text-gray-500">Descripción</th>
-                <th class="text-right py-2 font-medium text-gray-500">Monto</th>
-                <th class="w-8" />
+                <th scope="col" class="text-left py-2 pr-3 font-medium text-gray-500">Fecha</th>
+                <th scope="col" class="text-left py-2 pr-3 font-medium text-gray-500">Tipo</th>
+                <th scope="col" class="text-left py-2 pr-3 font-medium text-gray-500">Categoría</th>
+                <th scope="col" class="text-left py-2 pr-3 font-medium text-gray-500">Rubro</th>
+                <th scope="col" class="text-left py-2 pr-3 font-medium text-gray-500">Descripción</th>
+                <th scope="col" class="text-right py-2 font-medium text-gray-500">Monto</th>
+                <th scope="col" class="w-8"><span class="sr-only">Acciones</span></th>
               </tr>
             </thead>
             <tbody>
               <tr
-                v-for="mov in movimientosFiltrados"
+                v-for="mov in movimientosPaginados!.items"
                 :key="mov.id"
                 class="group border-b border-gray-100 dark:border-gray-800 hover:bg-gray-50 dark:hover:bg-gray-800/50"
               >
@@ -241,23 +305,27 @@
                   <div class="flex items-center gap-2">
                     <button
                       class="text-gray-400 hover:text-primary-500 transition-colors"
-                      title="Editar movimiento"
+                      :aria-label="`Editar movimiento del ${mov.fecha}`"
                       @click="editarMovimiento(mov)"
                     >
-                      <UIcon name="i-heroicons-pencil" class="w-3.5 h-3.5" />
+                      <UIcon name="i-heroicons-pencil" class="w-3.5 h-3.5" aria-hidden="true" />
                     </button>
                     <button
                       class="text-gray-400 hover:text-red-500 transition-colors"
-                      title="Eliminar movimiento"
+                      :aria-label="`Eliminar movimiento del ${mov.fecha}`"
                       @click="eliminarMovimiento(mov)"
                     >
-                      <UIcon name="i-heroicons-trash" class="w-3.5 h-3.5" />
+                      <UIcon name="i-heroicons-trash" class="w-3.5 h-3.5" aria-hidden="true" />
                     </button>
                   </div>
                 </td>
               </tr>
             </tbody>
           </table>
+        </div>
+
+        <div v-if="movimientosPaginados && movimientosPaginados.total_paginas > 1" class="flex justify-center pt-4">
+          <UPagination v-model="paginaMovimientos" :total="movimientosPaginados.total_paginas" :ui="{ wrapper: 'flex gap-1' }" />
         </div>
       </UCard>
     </template>
@@ -284,29 +352,16 @@
 </template>
 
 <script setup lang="ts">
-import type { MovimientoPresupuesto, NombreCategoria, Presupuesto, ResumenAnual, Rubro, ValorMensual } from '~/types/api'
+import type { MovimientoPresupuesto, MovimientosPaginados, Presupuesto, ResumenAnual, Rubro, ValorMensual } from '~/types/api'
 
 const route = useRoute()
 const anio = Number(route.params.anio)
 const { get, patch, post, del } = useApi()
 const { resolver: resolverClienteId } = useClienteId()
+const { confirmEliminar } = useConfirm()
 
-const MESES_CORTOS = ['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic']
-const CATEGORIA_LABELS: Partial<Record<NombreCategoria, string>> = {
-  INGRESOS: 'Ingresos',
-  AHORROS_PROVISIONES: 'Ahorros / Provisiones',
-  VIVIENDA: 'Vivienda',
-  SERVICIOS: 'Servicios',
-  MEDICINA: 'Medicina',
-  MOVILIDAD: 'Movilidad',
-  ALIMENTACION: 'Alimentación y Hogar',
-  CREDITOS: 'Créditos',
-  RECREACION: 'Recreación',
-  MASCOTAS: 'Mascotas',
-  REGALOS: 'Regalos',
-  OTROS: 'Otros',
-  IMPREVISTOS: 'Imprevistos',
-}
+const MESES_CORTOS = useMeses().MESES_CORTOS
+const CATEGORIA_LABELS = useCategoriaLabels()
 
 const mesActual = new Date().getMonth() + 1
 
@@ -316,19 +371,72 @@ const presupuesto = ref<Presupuesto | null>(null)
 const resumen = ref<ResumenAnual | null>(null)
 const abiertos = ref(new Set<number>())
 const modoEdicion = ref(false)
+const cambiosSinGuardar = ref(false)
 const modalAbierto = ref(false)
 const modalEdicionAbierto = ref(false)
 const movimientoEditando = ref<MovimientoPresupuesto | null>(null)
 const mesSeleccionado = ref<number | null>(null)
 
-// Movimientos
-const movimientos = ref<MovimientoPresupuesto[]>([])
+// Movimientos con paginación y búsqueda
+const movimientosPaginados = ref<MovimientosPaginados | null>(null)
 const loadingMovimientos = ref(false)
+const busqueda = ref('')
+const paginaMovimientos = ref(1)
 let clienteIdActual = 0
 
 // Estado para agregar rubros
 const agregandoRubro = ref<number | null>(null)
 const nuevoRubroNombre = ref('')
+
+// ── Totales ──────────────────────────────────────────────────────────────────
+
+function totalRubro(rub: Rubro): number {
+  return rub.valores.reduce((sum, v) =>
+    sum + (modoEdicion.value ? (v.presupuestado ?? 0) : (v.ejecutado ?? 0)), 0)
+}
+
+function totalCategoriaMes(cat: { rubros: Rubro[] }, mes: number): number {
+  return cat.rubros.reduce((sum, r) => {
+    const v = getValor(r, mes)
+    return sum + (modoEdicion.value ? (v?.presupuestado ?? 0) : (v?.ejecutado ?? 0))
+  }, 0)
+}
+
+function totalCategoriaAnual(cat: { rubros: Rubro[] }): number {
+  return cat.rubros.reduce((sum, r) => sum + totalRubro(r), 0)
+}
+
+function fmtCorto(v: number): string {
+  if (v === 0) return '—'
+  if (v >= 1_000_000) return (v / 1_000_000).toFixed(1) + 'M'
+  if (v >= 1_000) return (v / 1_000).toFixed(0) + 'k'
+  return v.toFixed(0)
+}
+
+// ── Recurrentes ───────────────────────────────────────────────────────────────
+
+const aplicandoRecurrentes = ref(false)
+const toast = useToast()
+
+async function aplicarRecurrentes() {
+  if (!clienteIdActual || !mesSeleccionado.value) return
+  aplicandoRecurrentes.value = true
+  try {
+    const res = await post<{ creados: number }>(
+      `/presupuesto/${clienteIdActual}/${anio}/${mesSeleccionado.value}/aplicar-recurrentes`, {}
+    )
+    if (res.creados > 0) {
+      toast.add({ title: `${res.creados} movimiento${res.creados > 1 ? 's' : ''} recurrente${res.creados > 1 ? 's' : ''} aplicado${res.creados > 1 ? 's' : ''}`, color: 'green', icon: 'i-heroicons-check-circle' })
+      await cargarMovimientos()
+    } else {
+      toast.add({ title: 'Sin recurrentes pendientes', description: 'No hay movimientos recurrentes del mes anterior para aplicar.', color: 'blue', icon: 'i-heroicons-information-circle' })
+    }
+  } catch {
+    toast.add({ title: 'Error al aplicar recurrentes', color: 'red', icon: 'i-heroicons-exclamation-triangle' })
+  } finally {
+    aplicandoRecurrentes.value = false
+  }
+}
 
 function toggle(id: number) {
   if (abiertos.value.has(id)) abiertos.value.delete(id)
@@ -367,16 +475,17 @@ const mesesVisibles = computed(() =>
   mesSeleccionado.value ? [mesSeleccionado.value] : Array.from({ length: 12 }, (_, i) => i + 1)
 )
 
-const movimientosFiltrados = computed(() =>
-  mesSeleccionado.value
-    ? movimientos.value.filter(m => m.mes === mesSeleccionado.value)
-    : movimientos.value
-)
-
 async function cargarMovimientos() {
+  if (!clienteIdActual) return
   loadingMovimientos.value = true
   try {
-    movimientos.value = await get<MovimientoPresupuesto[]>(`/presupuesto/${clienteIdActual}/${anio}/movimientos`)
+    const params = new URLSearchParams()
+    if (mesSeleccionado.value) params.set('mes', String(mesSeleccionado.value))
+    if (busqueda.value.trim()) params.set('search', busqueda.value.trim())
+    params.set('pagina', String(paginaMovimientos.value))
+    movimientosPaginados.value = await get<MovimientosPaginados>(
+      `/presupuesto/${clienteIdActual}/${anio}/movimientos?${params}`
+    )
   } finally {
     loadingMovimientos.value = false
   }
@@ -392,84 +501,117 @@ watch(modalEdicionAbierto, (v) => {
 })
 
 function onMovimientoActualizado(actualizado: MovimientoPresupuesto) {
-  const idx = movimientos.value.findIndex(m => m.id === actualizado.id)
-  if (idx !== -1) {
-    const viejo = movimientos.value[idx]
-    movimientos.value[idx] = actualizado
-    // Recalcular ejecutado para los rubros/meses afectados en memoria
-    const parejas = new Set([
-      `${viejo.rubro_id}:${viejo.mes}`,
-      `${actualizado.rubro_id}:${actualizado.mes}`,
-    ])
-    for (const clave of parejas) {
-      const [rubroId, mes] = clave.split(':').map(Number)
-      const total = movimientos.value
-        .filter(m => m.rubro_id === rubroId && m.mes === mes)
-        .reduce((sum, m) => sum + m.monto, 0)
-      const rub = presupuesto.value?.categorias.flatMap(c => c.rubros).find(r => r.id === rubroId)
-      if (rub) {
-        const val = rub.valores.find(v => v.mes === mes)
-        if (val) val.ejecutado = total || null
-        else if (total) rub.valores.push({ mes, presupuestado: null, ejecutado: total })
+  const items = movimientosPaginados.value?.items
+  if (items) {
+    const idx = items.findIndex(m => m.id === actualizado.id)
+    if (idx !== -1) {
+      const viejo = items[idx]
+      items[idx] = actualizado
+      const parejas = new Set([
+        `${viejo.rubro_id}:${viejo.mes}`,
+        `${actualizado.rubro_id}:${actualizado.mes}`,
+      ])
+      for (const clave of parejas) {
+        const [rubroId, mes] = clave.split(':').map(Number)
+        const total = items
+          .filter(m => m.rubro_id === rubroId && m.mes === mes)
+          .reduce((sum, m) => sum + m.monto, 0)
+        const rub = presupuesto.value?.categorias.flatMap(c => c.rubros).find(r => r.id === rubroId)
+        if (rub) {
+          const val = rub.valores.find(v => v.mes === mes)
+          if (val) val.ejecutado = total || null
+          else if (total) rub.valores.push({ mes, presupuestado: null, ejecutado: total })
+        }
       }
     }
   }
 }
 
 function onMovimientoCreado(mov: MovimientoPresupuesto & { categoria_id: number }) {
-  // Añadir al inicio de la lista
-  movimientos.value.unshift(mov)
-  // Actualizar el valor ejecutado en memoria
-  const rub = presupuesto.value?.categorias
-    .flatMap(c => c.rubros)
-    .find(r => r.id === mov.rubro_id)
+  // Actualizar el valor ejecutado en la tabla del presupuesto
+  const rub = presupuesto.value?.categorias.flatMap(c => c.rubros).find(r => r.id === mov.rubro_id)
   if (rub) {
-    // Sumar el nuevo monto a los movimientos del mismo mes
-    const totalMes = movimientos.value
+    const currentItems = movimientosPaginados.value?.items ?? []
+    const totalMes = [...currentItems, mov]
       .filter(m => m.rubro_id === mov.rubro_id && m.mes === mov.mes)
       .reduce((sum, m) => sum + m.monto, 0)
     const val = rub.valores.find(v => v.mes === mov.mes)
     if (val) val.ejecutado = totalMes
     else rub.valores.push({ mes: mov.mes, presupuestado: null, ejecutado: totalMes })
   }
+  // Recargar lista con la página 1
+  paginaMovimientos.value = 1
+  cargarMovimientos()
 }
 
 async function eliminarMovimiento(mov: MovimientoPresupuesto) {
+  const desc = mov.descripcion ? `"${mov.descripcion}"` : `del ${mov.fecha}`
+  if (!await confirmEliminar(`el movimiento ${desc}`)) return
   await del(`/presupuesto/movimiento/${mov.id}`)
-  movimientos.value = movimientos.value.filter(m => m.id !== mov.id)
-  // Recalcular ejecutado en memoria
-  const rub = presupuesto.value?.categorias
-    .flatMap(c => c.rubros)
-    .find(r => r.id === mov.rubro_id)
+  // Actualizar ejecutado en la tabla del presupuesto
+  const rub = presupuesto.value?.categorias.flatMap(c => c.rubros).find(r => r.id === mov.rubro_id)
   if (rub) {
-    const totalMes = movimientos.value
+    const itemsSinEste = (movimientosPaginados.value?.items ?? []).filter(m => m.id !== mov.id)
+    const totalMes = itemsSinEste
       .filter(m => m.rubro_id === mov.rubro_id && m.mes === mov.mes)
       .reduce((sum, m) => sum + m.monto, 0)
     const val = rub.valores.find(v => v.mes === mov.mes)
     if (val) val.ejecutado = totalMes || null
   }
+  await cargarMovimientos()
+}
+
+async function exportarCSV() {
+  const config = useRuntimeConfig()
+  const token = useCookie<string | null>('ft_token')
+  const params = new URLSearchParams()
+  if (mesSeleccionado.value) params.set('mes', String(mesSeleccionado.value))
+  const res = await fetch(
+    `${config.public.apiBase}/presupuesto/${clienteIdActual}/${anio}/movimientos/csv?${params}`,
+    { headers: token.value ? { Authorization: `Bearer ${token.value}` } : {} }
+  )
+  if (!res.ok) return
+  const blob = await res.blob()
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `movimientos_${anio}${mesSeleccionado.value ? `_mes${mesSeleccionado.value}` : ''}.csv`
+  a.click()
+  URL.revokeObjectURL(url)
 }
 
 async function actualizarEjecucion(rubroId: number, mes: number, ejecutado: number | null) {
-  await patch(`/presupuesto/ejecucion/${rubroId}/${mes}`, { ejecutado })
-  const rub = presupuesto.value?.categorias.flatMap(c => c.rubros).find(r => r.id === rubroId)
-  if (rub) {
-    const val = rub.valores.find(v => v.mes === mes)
-    if (val) val.ejecutado = ejecutado
-    else rub.valores.push({ mes, presupuestado: null, ejecutado })
+  cambiosSinGuardar.value = true
+  try {
+    await patch(`/presupuesto/ejecucion/${rubroId}/${mes}`, { ejecutado })
+    const rub = presupuesto.value?.categorias.flatMap(c => c.rubros).find(r => r.id === rubroId)
+    if (rub) {
+      const val = rub.valores.find(v => v.mes === mes)
+      if (val) val.ejecutado = ejecutado
+      else rub.valores.push({ mes, presupuestado: null, ejecutado })
+    }
+  } finally {
+    cambiosSinGuardar.value = false
   }
 }
 
 async function actualizarPresupuestado(rubroId: number, mes: number, presupuestado: number | null, rub: Rubro) {
-  await patch(`/presupuesto/presupuestado/${rubroId}/${mes}`, { presupuestado })
-  const val = rub.valores.find(v => v.mes === mes)
-  if (val) val.presupuestado = presupuestado
-  else rub.valores.push({ mes, presupuestado, ejecutado: null })
+  cambiosSinGuardar.value = true
+  try {
+    await patch(`/presupuesto/presupuestado/${rubroId}/${mes}`, { presupuestado })
+    const val = rub.valores.find(v => v.mes === mes)
+    if (val) val.presupuestado = presupuestado
+    else rub.valores.push({ mes, presupuestado, ejecutado: null })
+  } finally {
+    cambiosSinGuardar.value = false
+  }
 }
 
 async function eliminarRubro(rubroId: number, catId: number) {
-  await del(`/presupuesto/rubro/${rubroId}`)
   const cat = presupuesto.value?.categorias.find(c => c.id === catId)
+  const rub = cat?.rubros.find(r => r.id === rubroId)
+  if (!await confirmEliminar(`el rubro "${rub?.nombre ?? 'este rubro'}"`)) return
+  await del(`/presupuesto/rubro/${rubroId}`)
   if (cat) cat.rubros = cat.rubros.filter(r => r.id !== rubroId)
 }
 
@@ -511,5 +653,31 @@ onMounted(async () => {
   const cid = await resolverClienteId()
   if (cid) await cargar(cid)
   else { error.value = 'Selecciona un cliente primero'; loading.value = false }
+})
+
+// Watch: búsqueda con debounce de 300ms
+let busquedaTimer: ReturnType<typeof setTimeout> | null = null
+watch(busqueda, () => {
+  if (busquedaTimer) clearTimeout(busquedaTimer)
+  busquedaTimer = setTimeout(() => {
+    paginaMovimientos.value = 1
+    cargarMovimientos()
+  }, 300)
+})
+
+// Watch: cambio de página o mes
+watch(paginaMovimientos, cargarMovimientos)
+watch(mesSeleccionado, () => {
+  paginaMovimientos.value = 1
+  cargarMovimientos()
+})
+
+// Advertir al salir si hay una operación de guardado en curso
+onBeforeRouteLeave((_to, _from, next) => {
+  if (modoEdicion.value && cambiosSinGuardar.value) {
+    const ok = window.confirm('Hay un cambio en proceso. ¿Salir de todas formas?')
+    if (!ok) return next(false)
+  }
+  next()
 })
 </script>

@@ -1,7 +1,7 @@
 <template>
-  <div class="p-6 space-y-6">
+  <div class="p-4 sm:p-6 space-y-4 sm:space-y-6">
     <div class="flex items-center justify-between">
-      <h1 class="text-2xl font-bold text-gray-900 dark:text-white">Bolsillos de Ahorro</h1>
+      <h1 class="text-xl sm:text-2xl font-bold text-gray-900 dark:text-white">Bolsillos de Ahorro</h1>
       <UButton icon="i-heroicons-plus" size="sm" @click="modalNuevo = true">Nuevo bolsillo</UButton>
     </div>
 
@@ -9,11 +9,11 @@
       <UIcon name="i-heroicons-arrow-path" class="w-8 h-8 animate-spin text-primary-500" />
     </div>
 
-    <div v-else-if="bolsillos.length" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+    <div v-else-if="bolsillos.length" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-4">
       <TarjetaBolsillo v-for="b in bolsillos" :key="b.id" :bolsillo="b" />
     </div>
 
-    <UAlert v-else color="blue" icon="i-heroicons-information-circle" description="No hay bolsillos de ahorro aún. Crea el primero." />
+    <UAlert v-else color="blue" icon="i-heroicons-information-circle" description="No hay bolsillos de ahorro aún. Creá el primero." />
 
     <!-- Modal nuevo bolsillo -->
     <UModal v-model="modalNuevo">
@@ -62,10 +62,7 @@ async function crearBolsillo() {
   if (!nuevoNombre.value) return
   guardando.value = true
   try {
-    const b = await post<Bolsillo>(`/ahorros/${clienteId}`, {
-      nombre: nuevoNombre.value,
-      moneda: nuevaMoneda.value,
-    })
+    const b = await post<Bolsillo>(`/ahorros/${clienteId}`, { nombre: nuevoNombre.value, moneda: nuevaMoneda.value })
     bolsillos.value.unshift(b)
     modalNuevo.value = false
     nuevoNombre.value = ''

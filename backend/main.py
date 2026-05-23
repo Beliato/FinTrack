@@ -6,7 +6,7 @@ from slowapi.errors import RateLimitExceeded
 from slowapi.util import get_remote_address
 
 from app.core.config import settings
-from app.routers import auth, clientes, presupuesto, ahorros, prestamos, metas, diagnostico, importar, prediccion
+from app.routers import auth, clientes, configuracion, presupuesto, ahorros, prestamos, metas, diagnostico, importar, prediccion, ia
 
 limiter = Limiter(key_func=get_remote_address)
 
@@ -29,16 +29,29 @@ app.add_middleware(
 )
 
 
-# Handler genérico para no filtrar stack traces al cliente
+# Handler genérico para no filtrar stack traces al cliente.
+# Nota: los exception_handlers de FastAPI pueden bypassear el CORSMiddleware,
+# por eso añadimos manualmente el header Access-Control-Allow-Origin aquí.
 @app.exception_handler(Exception)
 async def generic_exception_handler(request: Request, exc: Exception):
     import logging
     logging.getLogger("fintrack").error(f"Unhandled error: {exc}", exc_info=True)
-    return JSONResponse(status_code=500, content={"detail": "Error interno del servidor"})
+    origin = request.headers.get("origin", "")
+    headers: dict[str, str] = {}
+    if origin in settings.cors_origins_list:
+        headers["access-control-allow-origin"] = origin
+        headers["access-control-allow-credentials"] = "true"
+        headers["vary"] = "Origin"
+    return JSONResponse(
+        status_code=500,
+        content={"detail": "Error interno del servidor"},
+        headers=headers,
+    )
 
 
 app.include_router(auth.router)
 app.include_router(clientes.router)
+app.include_router(configuracion.router)
 app.include_router(presupuesto.router)
 app.include_router(ahorros.router)
 app.include_router(prestamos.router)
@@ -47,6 +60,7 @@ app.include_router(diagnostico.router)
 app.include_router(diagnostico.recom_router)
 app.include_router(importar.router)
 app.include_router(prediccion.router)
+app.include_router(ia.router)
 
 
 @app.get("/health")

@@ -6,35 +6,37 @@
           <h3 class="text-base font-semibold text-gray-900 dark:text-white">
             {{ editando ? 'Editar transacción' : 'Agregar gasto / ingreso' }}
           </h3>
-          <UButton icon="i-heroicons-x-mark" color="gray" variant="ghost" size="xs" @click="abierto = false" />
+          <UButton icon="i-heroicons-x-mark" color="gray" variant="ghost" size="xs" aria-label="Cerrar modal" @click="abierto = false" />
         </div>
       </template>
 
       <div class="space-y-4">
         <!-- Tipo -->
-        <div>
-          <label class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Tipo</label>
-          <div class="flex gap-2">
+        <fieldset>
+          <legend class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Tipo</legend>
+          <div class="flex gap-2" role="group">
             <UButton
               size="sm"
               :color="form.tipo === 'GASTO' ? 'red' : 'gray'"
               :variant="form.tipo === 'GASTO' ? 'solid' : 'outline'"
+              :aria-pressed="form.tipo === 'GASTO'"
               @click="form.tipo = 'GASTO'"
             >
-              <UIcon name="i-heroicons-arrow-trending-down" class="w-4 h-4 mr-1" />
+              <UIcon name="i-heroicons-arrow-trending-down" class="w-4 h-4 mr-1" aria-hidden="true" />
               Gasto
             </UButton>
             <UButton
               size="sm"
               :color="form.tipo === 'INGRESO' ? 'green' : 'gray'"
               :variant="form.tipo === 'INGRESO' ? 'solid' : 'outline'"
+              :aria-pressed="form.tipo === 'INGRESO'"
               @click="form.tipo = 'INGRESO'"
             >
-              <UIcon name="i-heroicons-arrow-trending-up" class="w-4 h-4 mr-1" />
+              <UIcon name="i-heroicons-arrow-trending-up" class="w-4 h-4 mr-1" aria-hidden="true" />
               Ingreso
             </UButton>
           </div>
-        </div>
+        </fieldset>
 
         <!-- Mes -->
         <UFormGroup label="Mes">
@@ -66,12 +68,9 @@
 
         <!-- Monto -->
         <UFormGroup label="Monto">
-          <UInput
-            v-model="form.monto"
-            type="number"
-            placeholder="0"
-            :leading="moneda === 'CRC' ? '₡' : '$'"
-          />
+          <UInput v-model="form.monto" type="number" placeholder="0">
+            <template #leading><span class="text-gray-400 text-sm">{{ moneda === 'CRC' ? '₡' : '$' }}</span></template>
+          </UInput>
         </UFormGroup>
 
         <!-- Descripción -->
@@ -83,6 +82,18 @@
         <UFormGroup label="Fecha">
           <UInput v-model="form.fecha" type="date" />
         </UFormGroup>
+
+        <!-- Recurrente -->
+        <UCheckbox
+          v-model="form.recurrente"
+          label="Movimiento recurrente"
+          :ui="{ label: 'text-sm text-gray-700 dark:text-gray-300' }"
+        >
+          <template #label>
+            <span class="text-sm text-gray-700 dark:text-gray-300">Recurrente</span>
+            <span class="text-xs text-gray-400 dark:text-gray-500 ml-1">— se puede reaplicar al mes siguiente</span>
+          </template>
+        </UCheckbox>
       </div>
 
       <template #footer>
@@ -122,40 +133,26 @@ const abierto = defineModel<boolean>({ default: false })
 
 const editando = computed(() => !!props.movimiento)
 
-const MESES = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre']
+const MESES = useMeses().MESES_COMPLETOS
+const CATEGORIA_LABELS = useCategoriaLabels()
 
-const CATEGORIA_LABELS: Record<string, string> = {
-  INGRESOS: 'Ingresos',
-  AHORROS_PROVISIONES: 'Ahorros / Provisiones',
-  VIVIENDA: 'Vivienda',
-  SERVICIOS: 'Servicios',
-  MEDICINA: 'Medicina',
-  MOVILIDAD: 'Movilidad',
-  ALIMENTACION: 'Alimentación y Hogar',
-  CREDITOS: 'Créditos',
-  RECREACION: 'Recreación',
-  MASCOTAS: 'Mascotas',
-  REGALOS: 'Regalos',
-  OTROS: 'Otros',
-  IMPREVISTOS: 'Imprevistos',
-}
-
-function categoriaDeRubro(rubroId: number): number | null {
+function categoriaDeRubro(rubroId: number): number | undefined {
   for (const cat of props.categorias) {
     if (cat.rubros.some(r => r.id === rubroId)) return cat.id
   }
-  return null
+  return undefined
 }
 
 function formVacio() {
   return {
     tipo: 'GASTO' as TipoMovimientoPresupuesto,
     mes: props.mesActual,
-    categoria_id: null as number | null,
-    rubro_id: null as number | null,
+    categoria_id: undefined as number | undefined,
+    rubro_id: undefined as number | undefined,
     monto: '',
     descripcion: '',
     fecha: new Date().toISOString().slice(0, 10),
+    recurrente: false,
   }
 }
 
@@ -168,6 +165,7 @@ function formDeMovimiento(m: MovimientoPresupuesto) {
     monto: String(m.monto),
     descripcion: m.descripcion ?? '',
     fecha: m.fecha,
+    recurrente: m.recurrente ?? false,
   }
 }
 
@@ -196,11 +194,11 @@ const opcionesRubros = computed(() => {
 })
 
 watch(() => form.categoria_id, (nuevo, viejo) => {
-  if (nuevo !== viejo) form.rubro_id = null
+  if (nuevo !== viejo) form.rubro_id = undefined
 })
 
 const puedeGuardar = computed(() =>
-  form.rubro_id !== null && Number(form.monto) > 0 && form.fecha !== ''
+  form.rubro_id != null && Number(form.monto) > 0 && form.fecha !== ''
 )
 
 async function guardar() {
@@ -214,6 +212,7 @@ async function guardar() {
       monto: Number(form.monto),
       descripcion: form.descripcion || null,
       fecha: form.fecha,
+      recurrente: form.recurrente,
     }
 
     if (editando.value && props.movimiento) {

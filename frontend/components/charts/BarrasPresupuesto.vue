@@ -1,5 +1,10 @@
 <template>
-  <Bar :data="chartData" :options="chartOptions" />
+  <div
+    role="img"
+    :aria-label="`Gráfica de barras: Ingresos, Gastos y Ahorros mensuales del año ${resumen.anio} en ${resumen.moneda}`"
+  >
+    <Bar :data="chartData" :options="chartOptions" aria-hidden="true" />
+  </div>
 </template>
 
 <script setup lang="ts">

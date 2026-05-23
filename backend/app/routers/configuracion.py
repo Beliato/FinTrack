@@ -22,8 +22,9 @@ async def tipo_cambio():
         async with httpx.AsyncClient(timeout=5.0) as client:
             r = await client.get("https://api.hacienda.go.cr/indicadores/tc")
             d = r.json()
-            _cache["venta"] = float(d.get("venta", 520))
-            _cache["compra"] = float(d.get("compra", 510))
+            dolar = d.get("dolar", {})
+            _cache["venta"] = float(dolar.get("venta", {}).get("valor", 520))
+            _cache["compra"] = float(dolar.get("compra", {}).get("valor", 510))
             _cache["ts"] = time.time()
             return {"venta": _cache["venta"], "compra": _cache["compra"], "fuente": "hacienda"}
     except Exception:

@@ -11,7 +11,7 @@ class Cliente(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     usuario_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id"), unique=True)
-    asesor_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id"))
+    asesor_id: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id"), nullable=True)
     pais: Mapped[str | None] = mapped_column(String(100))
     celular: Mapped[str | None] = mapped_column(String(50))
     instagram: Mapped[str | None] = mapped_column(String(100))

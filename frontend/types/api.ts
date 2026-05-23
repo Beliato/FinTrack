@@ -1,4 +1,4 @@
-export type Rol = 'ASESOR' | 'CLIENTE'
+export type Rol = 'ASESOR' | 'CLIENTE' | 'INDEPENDIENTE'
 export type TipoMovimientoPresupuesto = 'GASTO' | 'INGRESO'
 export type Moneda = 'CRC' | 'USD'
 export type Plazo = 'CORTO' | 'MEDIANO' | 'LARGO'

@@ -12,6 +12,9 @@ class Settings(BaseSettings):
     CORS_ORIGINS: str = "http://localhost:3000"
     DEBUG: bool = True
     DEEPSEEK_API_KEY: str = ""
+    RESEND_API_KEY: str = ""
+    RESEND_FROM: str = "FinTrack <noreply@fintrack.app>"
+    FRONTEND_URL: str = "http://localhost:3000"
 
     @model_validator(mode="after")
     def check_production_secrets(self) -> "Settings":

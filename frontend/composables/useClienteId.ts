@@ -7,7 +7,7 @@ export function useClienteId() {
     if (auth.isAsesor) {
       return clienteStore.clienteActivo?.id ?? 0
     }
-    if (auth.isCliente) {
+    if (auth.isClienteOIndependiente) {
       if (clienteStore.miClienteId) return clienteStore.miClienteId
       try {
         const c = await get<{ id: number }>('/auth/me/cliente')

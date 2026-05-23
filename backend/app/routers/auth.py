@@ -1,3 +1,6 @@
+import secrets
+from datetime import datetime, timedelta, timezone
+
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from slowapi import Limiter
 from slowapi.util import get_remote_address
@@ -7,8 +10,18 @@ from app.core.database import get_db
 from app.core.deps import get_current_user
 from app.core.security import create_access_token, hash_password, verify_password
 from app.models.cliente import Cliente
+from app.models.reset_token import ResetToken
 from app.models.usuario import Rol, Usuario
-from app.schemas.usuario import LoginRequest, TokenResponse, UsuarioOut, UsuarioUpdateMe
+from app.schemas.usuario import (
+    ForgotPasswordRequest,
+    LoginRequest,
+    RegisterRequest,
+    ResetPasswordRequest,
+    TokenResponse,
+    UsuarioOut,
+    UsuarioUpdateMe,
+)
+from app.services import email_service
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 limiter = Limiter(key_func=get_remote_address)
@@ -20,9 +33,90 @@ def login(request: Request, body: LoginRequest, db: Session = Depends(get_db)):
     user = db.query(Usuario).filter(Usuario.email == body.email).first()
     if not user or not verify_password(body.password, user.hashed_password):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Credenciales incorrectas")
-    # Solo incluir sub y rol en el token — sin datos personales
     token = create_access_token({"sub": str(user.id), "rol": user.rol})
     return TokenResponse(access_token=token, usuario=UsuarioOut.model_validate(user))
+
+
+@router.post("/register", response_model=TokenResponse, status_code=status.HTTP_201_CREATED)
+@limiter.limit("5/minute")
+async def register(request: Request, body: RegisterRequest, db: Session = Depends(get_db)):
+    """Registro de usuario independiente (self-service, sin asesor)."""
+    if db.query(Usuario).filter(Usuario.email == body.email).first():
+        raise HTTPException(status_code=400, detail="Email ya registrado")
+    if len(body.password) < 6:
+        raise HTTPException(status_code=400, detail="La contraseña debe tener al menos 6 caracteres")
+
+    user = Usuario(
+        email=body.email,
+        hashed_password=hash_password(body.password),
+        nombre=body.nombre,
+        rol=Rol.INDEPENDIENTE,
+        moneda_preferida=body.moneda_preferida,
+    )
+    db.add(user)
+    db.flush()
+
+    # Auto-crear registro de cliente sin asesor
+    cliente = Cliente(usuario_id=user.id, asesor_id=None)
+    db.add(cliente)
+    db.commit()
+    db.refresh(user)
+
+    # Email de bienvenida (no bloqueante)
+    try:
+        import asyncio
+        asyncio.create_task(email_service.enviar_bienvenida(user.email, user.nombre))
+    except Exception:
+        pass
+
+    token = create_access_token({"sub": str(user.id), "rol": user.rol})
+    return TokenResponse(access_token=token, usuario=UsuarioOut.model_validate(user))
+
+
+@router.post("/forgot-password", status_code=status.HTTP_204_NO_CONTENT)
+@limiter.limit("5/minute")
+async def forgot_password(request: Request, body: ForgotPasswordRequest, db: Session = Depends(get_db)):
+    """Solicita restablecimiento de contraseña. Siempre responde 204 para no revelar si el email existe."""
+    user = db.query(Usuario).filter(Usuario.email == body.email).first()
+    if not user:
+        return  # Respuesta deliberadamente vaga
+
+    # Invalidar tokens previos del usuario
+    db.query(ResetToken).filter(
+        ResetToken.usuario_id == user.id,
+        ResetToken.usado == False,  # noqa: E712
+    ).update({"usado": True})
+
+    token_str = secrets.token_urlsafe(32)
+    reset_token = ResetToken(
+        token=token_str,
+        usuario_id=user.id,
+        expires_at=datetime.now(timezone.utc) + timedelta(hours=1),
+    )
+    db.add(reset_token)
+    db.commit()
+
+    await email_service.enviar_reset_password(user.email, user.nombre, token_str)
+
+
+@router.post("/reset-password", status_code=status.HTTP_204_NO_CONTENT)
+def reset_password(body: ResetPasswordRequest, db: Session = Depends(get_db)):
+    """Aplica la nueva contraseña usando el token recibido por email."""
+    reset_token = db.query(ResetToken).filter(ResetToken.token == body.token).first()
+
+    if not reset_token:
+        raise HTTPException(status_code=400, detail="Token inválido o expirado")
+    if reset_token.usado:
+        raise HTTPException(status_code=400, detail="Este enlace ya fue utilizado")
+    if reset_token.expires_at < datetime.now(timezone.utc):
+        raise HTTPException(status_code=400, detail="El enlace expiró. Solicitá uno nuevo.")
+    if len(body.nueva_password) < 6:
+        raise HTTPException(status_code=400, detail="La contraseña debe tener al menos 6 caracteres")
+
+    user = reset_token.usuario
+    user.hashed_password = hash_password(body.nueva_password)
+    reset_token.usado = True
+    db.commit()
 
 
 @router.get("/me", response_model=UsuarioOut)
@@ -67,7 +161,7 @@ def me_cliente(
     current_user: Usuario = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    if current_user.rol != Rol.CLIENTE:
+    if current_user.rol not in (Rol.CLIENTE, Rol.INDEPENDIENTE):
         raise HTTPException(status_code=403, detail="Solo disponible para clientes")
     cliente = db.query(Cliente).filter(Cliente.usuario_id == current_user.id).first()
     if not cliente:

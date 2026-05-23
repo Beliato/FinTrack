@@ -43,3 +43,19 @@ class UsuarioUpdateMe(BaseModel):
     moneda_preferida: Moneda | None = None
     password_actual: str | None = None
     nueva_password: str | None = None
+
+
+class RegisterRequest(BaseModel):
+    email: EmailStr
+    password: str
+    nombre: str
+    moneda_preferida: Moneda = Moneda.CRC
+
+
+class ForgotPasswordRequest(BaseModel):
+    email: EmailStr
+
+
+class ResetPasswordRequest(BaseModel):
+    token: str
+    nueva_password: str

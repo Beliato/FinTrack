@@ -10,6 +10,7 @@ from app.core.database import Base
 class Rol(str, enum.Enum):
     ASESOR = "ASESOR"
     CLIENTE = "CLIENTE"
+    INDEPENDIENTE = "INDEPENDIENTE"
 
 
 class Moneda(str, enum.Enum):

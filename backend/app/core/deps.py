@@ -31,7 +31,7 @@ def require_asesor(current_user: Usuario = Depends(get_current_user)) -> Usuario
 
 def get_cliente_id(current_user: Usuario = Depends(get_current_user), db: Session = Depends(get_db)) -> int:
     from app.models.cliente import Cliente
-    if current_user.rol == Rol.CLIENTE:
+    if current_user.rol in (Rol.CLIENTE, Rol.INDEPENDIENTE):
         cliente = db.query(Cliente).filter(Cliente.usuario_id == current_user.id).first()
         if not cliente:
             raise HTTPException(status_code=404, detail="Perfil de cliente no encontrado")
@@ -42,15 +42,15 @@ def get_cliente_id(current_user: Usuario = Depends(get_current_user), db: Sessio
 def check_acceso_cliente(cliente_id: int, current_user: Usuario, db: Session) -> None:
     """
     Verifica que el usuario autenticado tiene acceso al cliente dado.
-    - CLIENTE: solo puede acceder a su propio perfil.
-    - ASESOR:  solo puede acceder a los clientes que le pertenecen.
+    - CLIENTE / INDEPENDIENTE: solo puede acceder a su propio perfil.
+    - ASESOR: solo puede acceder a los clientes que le pertenecen.
     Lanza HTTPException 404 si el cliente no existe, 403 si no tiene acceso.
     """
     from app.models.cliente import Cliente
     cliente = db.query(Cliente).filter(Cliente.id == cliente_id).first()
     if not cliente:
         raise HTTPException(status_code=404, detail="Cliente no encontrado")
-    if current_user.rol == Rol.CLIENTE and cliente.usuario_id != current_user.id:
+    if current_user.rol in (Rol.CLIENTE, Rol.INDEPENDIENTE) and cliente.usuario_id != current_user.id:
         raise HTTPException(status_code=403, detail="Acceso denegado")
     if current_user.rol == Rol.ASESOR and cliente.asesor_id != current_user.id:
         raise HTTPException(status_code=403, detail="Acceso denegado")

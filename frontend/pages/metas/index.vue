@@ -1,7 +1,7 @@
 <template>
-  <div class="p-6 space-y-6">
+  <div class="p-4 sm:p-6 space-y-4 sm:space-y-6">
     <div class="flex items-center justify-between">
-      <h1 class="text-2xl font-bold text-gray-900 dark:text-white">Mis Metas</h1>
+      <h1 class="text-xl sm:text-2xl font-bold text-gray-900 dark:text-white">Mis Metas</h1>
       <UButton icon="i-heroicons-plus" size="sm" @click="abrirModalNuevo">Nueva meta</UButton>
     </div>
 
@@ -13,10 +13,10 @@
 
     <template v-else>
       <div v-for="(grupo, plazo) in metasAgrupadas" :key="plazo" class="space-y-3">
-        <h2 class="text-sm font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide">
+        <h2 class="text-xs sm:text-sm font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide">
           {{ PLAZO_LABELS[plazo as Plazo] }}
         </h2>
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
           <UCard v-for="meta in grupo" :key="meta.id">
             <div class="space-y-3">
               <!-- Header -->
@@ -27,7 +27,7 @@
                     <UIcon name="i-heroicons-link" class="w-3 h-3 inline mr-1" />{{ meta.rubro_nombre }}
                   </p>
                 </div>
-                <div class="flex items-center gap-1 shrink-0">
+                <div class="flex items-center gap-1 shrink-0 flex-wrap justify-end">
                   <UBadge v-if="meta.en_progreso" color="green" variant="subtle" size="xs">En progreso</UBadge>
                   <UBadge :color="meta.tipo_seguimiento === 'CREDITO' ? 'red' : 'blue'" variant="subtle" size="xs">
                     {{ meta.tipo_seguimiento === 'CREDITO' ? 'Crédito' : 'Ahorro' }}
@@ -53,28 +53,23 @@
                 <UProgress :value="procentaje(meta.saldo_bolsillo, meta.valor_objetivo)" color="primary" :aria-label="`Progreso ${meta.nombre}: ${procentaje(meta.saldo_bolsillo, meta.valor_objetivo)}%`" />
               </div>
 
-              <!-- Progreso desde rubro del presupuesto -->
+              <!-- Progreso desde rubro -->
               <div v-else-if="meta.acumulado_rubro != null && meta.valor_objetivo">
                 <template v-if="meta.tipo_seguimiento === 'AHORRO'">
                   <div class="flex justify-between text-xs mb-1">
                     <span class="text-gray-500">Acumulado: <span class="font-medium text-green-600 dark:text-green-400">{{ formatMoneda(meta.acumulado_rubro, meta.moneda) }}</span></span>
                     <span class="text-gray-500">{{ procentaje(meta.acumulado_rubro, meta.valor_objetivo) }}%</span>
                   </div>
-                  <UProgress :value="procentaje(meta.acumulado_rubro, meta.valor_objetivo)" color="green" :aria-label="`Progreso ahorro ${meta.nombre}: ${procentaje(meta.acumulado_rubro, meta.valor_objetivo)}%`" />
-                  <p class="text-xs text-gray-400 mt-1">
-                    Falta: {{ formatMoneda(Math.max(0, meta.valor_objetivo - meta.acumulado_rubro), meta.moneda) }}
-                  </p>
+                  <UProgress :value="procentaje(meta.acumulado_rubro, meta.valor_objetivo)" color="green" :aria-label="`Progreso ahorro ${meta.nombre}`" />
+                  <p class="text-xs text-gray-400 mt-1">Falta: {{ formatMoneda(Math.max(0, meta.valor_objetivo - meta.acumulado_rubro), meta.moneda) }}</p>
                 </template>
                 <template v-else>
-                  <!-- Crédito: mostrar saldo restante -->
                   <div class="flex justify-between text-xs mb-1">
                     <span class="text-gray-500">Pagado: <span class="font-medium text-blue-600 dark:text-blue-400">{{ formatMoneda(meta.acumulado_rubro, meta.moneda) }}</span></span>
                     <span class="text-gray-500">{{ procentaje(meta.acumulado_rubro, meta.valor_objetivo) }}%</span>
                   </div>
-                  <UProgress :value="procentaje(meta.acumulado_rubro, meta.valor_objetivo)" color="blue" :aria-label="`Progreso pago ${meta.nombre}: ${procentaje(meta.acumulado_rubro, meta.valor_objetivo)}%`" />
-                  <p class="text-xs text-gray-400 mt-1">
-                    Saldo restante: {{ formatMoneda(Math.max(0, meta.valor_objetivo - meta.acumulado_rubro), meta.moneda) }}
-                  </p>
+                  <UProgress :value="procentaje(meta.acumulado_rubro, meta.valor_objetivo)" color="blue" :aria-label="`Progreso pago ${meta.nombre}`" />
+                  <p class="text-xs text-gray-400 mt-1">Saldo restante: {{ formatMoneda(Math.max(0, meta.valor_objetivo - meta.acumulado_rubro), meta.moneda) }}</p>
                 </template>
               </div>
             </div>
@@ -111,13 +106,13 @@
             <USelect v-model="form.moneda" :options="monedaOpciones" class="w-full" />
           </UFormGroup>
 
-          <!-- Tipo de seguimiento -->
           <UFormGroup label="Tipo de seguimiento">
             <div class="flex gap-2">
               <UButton
                 size="sm"
                 :color="form.tipo_seguimiento === 'AHORRO' ? 'green' : 'gray'"
                 :variant="form.tipo_seguimiento === 'AHORRO' ? 'solid' : 'outline'"
+                class="flex-1"
                 @click="form.tipo_seguimiento = 'AHORRO'"
               >
                 <UIcon name="i-heroicons-arrow-trending-up" class="w-4 h-4 mr-1" /> Ahorro
@@ -126,6 +121,7 @@
                 size="sm"
                 :color="form.tipo_seguimiento === 'CREDITO' ? 'blue' : 'gray'"
                 :variant="form.tipo_seguimiento === 'CREDITO' ? 'solid' : 'outline'"
+                class="flex-1"
                 @click="form.tipo_seguimiento = 'CREDITO'"
               >
                 <UIcon name="i-heroicons-credit-card" class="w-4 h-4 mr-1" /> Crédito
@@ -143,7 +139,7 @@
                   value-attribute="value"
                   option-attribute="label"
                   placeholder="Año..."
-                  class="w-28"
+                  class="w-24 shrink-0"
                   @change="cargarPresupuestoParaRubro"
                 />
                 <USelect
@@ -161,7 +157,7 @@
                 :options="rubrosParaRubro"
                 value-attribute="value"
                 option-attribute="label"
-                placeholder="Selecciona un rubro (opcional)..."
+                placeholder="Seleccioná un rubro (opcional)..."
                 class="w-full"
                 :disabled="!rubrosParaRubro.length"
               />
@@ -234,7 +230,6 @@ const guardando = ref(false)
 const editando = ref<Meta | null>(null)
 let clienteId = 0
 
-// Selector de rubro
 const presupuestosDisponibles = ref<Presupuesto[]>([])
 const presupuestoRubro = ref<Presupuesto | null>(null)
 const rubroForm = reactive({ anio: undefined as number | undefined, categoriaId: undefined as number | undefined })
@@ -266,7 +261,6 @@ async function cargarPresupuestoParaRubro() {
 
 watch(() => rubroForm.categoriaId, () => { form.rubro_id = undefined })
 
-// Form
 const form = reactive({
   nombre: '',
   plazo: 'CORTO' as Plazo,

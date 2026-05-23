@@ -35,3 +35,11 @@ class UsuarioCreate(BaseModel):
 class UsuarioUpdate(BaseModel):
     nombre: str | None = None
     moneda_preferida: Moneda | None = None
+
+
+class UsuarioUpdateMe(BaseModel):
+    nombre: str | None = None
+    email: EmailStr | None = None
+    moneda_preferida: Moneda | None = None
+    password_actual: str | None = None
+    nueva_password: str | None = None

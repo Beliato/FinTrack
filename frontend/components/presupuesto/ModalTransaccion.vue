@@ -82,6 +82,18 @@
         <UFormGroup label="Fecha">
           <UInput v-model="form.fecha" type="date" />
         </UFormGroup>
+
+        <!-- Recurrente -->
+        <UCheckbox
+          v-model="form.recurrente"
+          label="Movimiento recurrente"
+          :ui="{ label: 'text-sm text-gray-700 dark:text-gray-300' }"
+        >
+          <template #label>
+            <span class="text-sm text-gray-700 dark:text-gray-300">Recurrente</span>
+            <span class="text-xs text-gray-400 dark:text-gray-500 ml-1">— se puede reaplicar al mes siguiente</span>
+          </template>
+        </UCheckbox>
       </div>
 
       <template #footer>
@@ -140,6 +152,7 @@ function formVacio() {
     monto: '',
     descripcion: '',
     fecha: new Date().toISOString().slice(0, 10),
+    recurrente: false,
   }
 }
 
@@ -152,6 +165,7 @@ function formDeMovimiento(m: MovimientoPresupuesto) {
     monto: String(m.monto),
     descripcion: m.descripcion ?? '',
     fecha: m.fecha,
+    recurrente: m.recurrente ?? false,
   }
 }
 
@@ -198,6 +212,7 @@ async function guardar() {
       monto: Number(form.monto),
       descripcion: form.descripcion || null,
       fecha: form.fecha,
+      recurrente: form.recurrente,
     }
 
     if (editando.value && props.movimiento) {

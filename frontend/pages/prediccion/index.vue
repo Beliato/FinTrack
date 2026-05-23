@@ -1,31 +1,32 @@
 <template>
-  <div class="p-6 space-y-6">
+  <div class="p-4 sm:p-6 space-y-4 sm:space-y-6">
     <!-- Header -->
-    <div class="flex items-start justify-between">
+    <div class="flex flex-col gap-1 sm:flex-row sm:items-start sm:justify-between">
       <div>
-        <h1 class="text-2xl font-bold text-gray-900 dark:text-white">Predicción de presupuesto</h1>
+        <h1 class="text-xl sm:text-2xl font-bold text-gray-900 dark:text-white">Predicción de presupuesto</h1>
         <p class="text-sm text-gray-500 dark:text-gray-400 mt-1">
           Proyección basada en el historial de ejecución usando Exponential Smoothing
         </p>
       </div>
-      <UBadge v-if="resultado" color="gray" variant="outline" class="mt-1">
+      <UBadge v-if="resultado" color="gray" variant="outline" class="self-start sm:mt-1">
         Generado {{ horaGenerado }}
       </UBadge>
     </div>
 
     <!-- Selector de mes/año -->
     <UCard>
-      <div class="flex flex-wrap items-end gap-4">
+      <div class="grid grid-cols-2 gap-3 sm:flex sm:flex-wrap sm:items-end sm:gap-4">
         <UFormGroup label="Año objetivo">
-          <USelect v-model="form.anio" :options="aniosOpciones" value-attribute="value" option-attribute="label" class="w-32" />
+          <USelect v-model="form.anio" :options="aniosOpciones" value-attribute="value" option-attribute="label" class="w-full sm:w-32" />
         </UFormGroup>
         <UFormGroup label="Mes objetivo">
-          <USelect v-model="form.mes" :options="mesesOpciones" value-attribute="value" option-attribute="label" class="w-40" />
+          <USelect v-model="form.mes" :options="mesesOpciones" value-attribute="value" option-attribute="label" class="w-full sm:w-40" />
         </UFormGroup>
         <UButton
           icon="i-heroicons-sparkles"
           :loading="cargando"
           :disabled="!clienteId"
+          class="col-span-2 sm:col-span-1"
           @click="predecir"
         >
           Generar predicción

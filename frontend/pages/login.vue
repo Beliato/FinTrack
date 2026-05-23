@@ -8,13 +8,15 @@
     </template>
 
     <UForm :schema="schema" :state="form" @submit="onSubmit" class="space-y-4">
-      <UFormField label="Correo electrónico" name="email">
+      <div>
+        <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Correo electrónico</label>
         <UInput v-model="form.email" type="email" placeholder="correo@ejemplo.com" icon="i-heroicons-envelope" size="lg" class="w-full" autocomplete="email" />
-      </UFormField>
+      </div>
 
-      <UFormField label="Contraseña" name="password">
+      <div>
+        <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Contraseña</label>
         <UInput v-model="form.password" type="password" placeholder="••••••••" icon="i-heroicons-lock-closed" size="lg" class="w-full" autocomplete="current-password" />
-      </UFormField>
+      </div>
 
       <div role="alert" aria-live="assertive" aria-atomic="true">
         <UAlert v-if="error" color="red" icon="i-heroicons-exclamation-circle" :description="error" />

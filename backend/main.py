@@ -6,7 +6,7 @@ from slowapi.errors import RateLimitExceeded
 from slowapi.util import get_remote_address
 
 from app.core.config import settings
-from app.routers import auth, clientes, presupuesto, ahorros, prestamos, metas, diagnostico, importar, prediccion
+from app.routers import auth, clientes, configuracion, presupuesto, ahorros, prestamos, metas, diagnostico, importar, prediccion, ia
 
 limiter = Limiter(key_func=get_remote_address)
 
@@ -51,6 +51,7 @@ async def generic_exception_handler(request: Request, exc: Exception):
 
 app.include_router(auth.router)
 app.include_router(clientes.router)
+app.include_router(configuracion.router)
 app.include_router(presupuesto.router)
 app.include_router(ahorros.router)
 app.include_router(prestamos.router)
@@ -59,6 +60,7 @@ app.include_router(diagnostico.router)
 app.include_router(diagnostico.recom_router)
 app.include_router(importar.router)
 app.include_router(prediccion.router)
+app.include_router(ia.router)
 
 
 @app.get("/health")

@@ -11,6 +11,7 @@ class Settings(BaseSettings):
     JWT_EXPIRE_MINUTES: int = 1440
     CORS_ORIGINS: str = "http://localhost:3000"
     DEBUG: bool = True
+    DEEPSEEK_API_KEY: str = ""
 
     @model_validator(mode="after")
     def check_production_secrets(self) -> "Settings":

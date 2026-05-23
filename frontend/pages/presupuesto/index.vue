@@ -1,7 +1,7 @@
 <template>
-  <div class="p-6 space-y-6">
+  <div class="p-4 sm:p-6 space-y-4 sm:space-y-6">
     <div class="flex items-center justify-between">
-      <h1 class="text-2xl font-bold text-gray-900 dark:text-white">Presupuesto</h1>
+      <h1 class="text-xl sm:text-2xl font-bold text-gray-900 dark:text-white">Presupuesto</h1>
       <UButton icon="i-heroicons-plus" size="sm" @click="modalNuevo = true">
         Nuevo año
       </UButton>

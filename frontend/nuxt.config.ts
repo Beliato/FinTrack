@@ -2,7 +2,37 @@ export default defineNuxtConfig({
   compatibilityDate: '2025-07-15',
   devtools: { enabled: true },
 
-  modules: ['@nuxt/ui', '@pinia/nuxt', '@vueuse/nuxt'],
+  modules: ['@nuxt/ui', '@pinia/nuxt', '@vueuse/nuxt', '@vite-pwa/nuxt'],
+
+  pwa: {
+    registerType: 'autoUpdate',
+    manifest: {
+      name: 'FinTrack — Gestión Financiera',
+      short_name: 'FinTrack',
+      description: 'Gestión Financiera Personal',
+      theme_color: '#6366f1',
+      background_color: '#f9fafb',
+      display: 'standalone',
+      start_url: '/dashboard',
+      lang: 'es',
+      icons: [
+        { src: '/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any maskable' },
+        { src: '/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' },
+      ],
+    },
+    workbox: {
+      navigateFallback: null,
+      globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}'],
+      runtimeCaching: [
+        {
+          urlPattern: /^https:\/\/localhost:8000\/.*/,
+          handler: 'NetworkFirst',
+          options: { cacheName: 'api-cache', networkTimeoutSeconds: 5 },
+        },
+      ],
+    },
+    devOptions: { enabled: false },
+  },
 
   components: {
     dirs: [{ path: '~/components', pathPrefix: false }],

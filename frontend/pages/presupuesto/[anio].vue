@@ -1,14 +1,14 @@
 <template>
-  <div class="p-6 space-y-4">
+  <div class="p-4 sm:p-6 space-y-4">
     <!-- Header -->
-    <div class="flex items-center justify-between">
+    <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
       <div class="flex items-center gap-3">
-        <NuxtLink to="/presupuesto" class="text-gray-400 hover:text-gray-600" :aria-label="`Volver a la lista de presupuestos`">
+        <NuxtLink to="/presupuesto" class="text-gray-400 hover:text-gray-600 shrink-0" :aria-label="`Volver a la lista de presupuestos`">
           <UIcon name="i-heroicons-arrow-left" class="w-5 h-5" aria-hidden="true" />
         </NuxtLink>
-        <h1 class="text-2xl font-bold text-gray-900 dark:text-white">Presupuesto {{ anio }}</h1>
+        <h1 class="text-lg sm:text-2xl font-bold text-gray-900 dark:text-white">Presupuesto {{ anio }}</h1>
       </div>
-      <div class="flex items-center gap-3">
+      <div class="flex items-center gap-2 flex-wrap">
         <UBadge v-if="presupuesto" :color="presupuesto.moneda === 'CRC' ? 'blue' : 'green'" variant="subtle">
           {{ presupuesto.moneda }}
         </UBadge>
@@ -20,7 +20,8 @@
           size="sm"
           @click="modalAbierto = true"
         >
-          Agregar gasto / ingreso
+          <span class="hidden sm:inline">Agregar gasto / ingreso</span>
+          <span class="sm:hidden">Agregar</span>
         </UButton>
         <!-- Toggle modo edición -->
         <UButton
@@ -31,7 +32,8 @@
           size="sm"
           @click="modoEdicion = !modoEdicion"
         >
-          {{ modoEdicion ? 'Viendo presupuesto' : 'Editar presupuesto' }}
+          <span class="hidden sm:inline">{{ modoEdicion ? 'Viendo presupuesto' : 'Editar presupuesto' }}</span>
+          <span class="sm:hidden">{{ modoEdicion ? 'Ver' : 'Editar' }}</span>
         </UButton>
       </div>
     </div>
@@ -86,32 +88,6 @@
         </div>
       </UCard>
 
-      <!-- Selector de mes -->
-      <div class="flex items-center gap-2 flex-wrap">
-        <button
-          class="px-3 py-1 rounded-full text-xs font-medium transition-colors"
-          :class="mesSeleccionado === null
-            ? 'bg-primary-500 text-white'
-            : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-700'"
-          :aria-pressed="mesSeleccionado === null"
-          @click="mesSeleccionado = null"
-        >
-          Todos
-        </button>
-        <button
-          v-for="(nombre, idx) in MESES_CORTOS"
-          :key="idx"
-          class="px-3 py-1 rounded-full text-xs font-medium transition-colors"
-          :class="mesSeleccionado === idx + 1
-            ? 'bg-primary-500 text-white'
-            : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-700'"
-          :aria-pressed="mesSeleccionado === idx + 1"
-          @click="mesSeleccionado = mesSeleccionado === idx + 1 ? null : idx + 1"
-        >
-          {{ nombre }}
-        </button>
-      </div>
-
       <!-- Tabla de categorías -->
       <div v-for="cat in presupuesto.categorias" :key="cat.id">
         <UCard>
@@ -143,6 +119,9 @@
                   >
                     {{ MESES_CORTOS[m - 1] }}
                   </th>
+                  <th scope="col" class="text-right py-2 px-1 font-medium text-gray-500 dark:text-gray-500 min-w-[68px] border-l border-gray-200 dark:border-gray-700">
+                    Total año
+                  </th>
                   <th v-if="modoEdicion" scope="col" class="w-8"><span class="sr-only">Acciones</span></th>
                 </tr>
               </thead>
@@ -165,6 +144,12 @@
                         : actualizarEjecucion(rub.id, mes, $event)"
                     />
                   </td>
+                  <!-- Total anual del rubro -->
+                  <td class="py-1.5 px-1 text-right border-l border-gray-200 dark:border-gray-700">
+                    <span class="text-xs font-semibold text-gray-600 dark:text-gray-400">
+                      {{ fmtCorto(totalRubro(rub)) }}
+                    </span>
+                  </td>
                   <!-- Botón eliminar rubro -->
                   <td v-if="modoEdicion" class="py-1.5 pl-1">
                     <button
@@ -175,6 +160,21 @@
                       <UIcon name="i-heroicons-x-mark" class="w-3.5 h-3.5" aria-hidden="true" />
                     </button>
                   </td>
+                </tr>
+                <!-- Fila total categoría -->
+                <tr class="border-t-2 border-gray-300 dark:border-gray-600 bg-gray-50 dark:bg-gray-800/30">
+                  <td class="py-1.5 pr-4 text-xs font-bold text-gray-700 dark:text-gray-300 uppercase tracking-wide">Total</td>
+                  <td v-for="mes in mesesVisibles" :key="mes" class="py-1.5 px-1 text-right">
+                    <span class="text-xs font-bold text-gray-700 dark:text-gray-300">
+                      {{ fmtCorto(totalCategoriaMes(cat, mes)) }}
+                    </span>
+                  </td>
+                  <td class="py-1.5 px-1 text-right border-l border-gray-200 dark:border-gray-700">
+                    <span class="text-xs font-bold text-gray-700 dark:text-gray-300">
+                      {{ fmtCorto(totalCategoriaAnual(cat)) }}
+                    </span>
+                  </td>
+                  <td v-if="modoEdicion" />
                 </tr>
                 <!-- Fila agregar rubro -->
                 <tr v-if="modoEdicion">
@@ -207,6 +207,22 @@
         </UCard>
       </div>
 
+      <!-- Donut distribución de gastos -->
+      <UCard v-if="!modoEdicion && mesSeleccionado && presupuesto">
+        <template #header>
+          <h2 class="text-sm font-semibold text-gray-700 dark:text-gray-300">
+            Distribución de gastos — {{ MESES_CORTOS[mesSeleccionado - 1] }}
+          </h2>
+        </template>
+        <div class="h-64 relative">
+          <DonutCategorias
+            :categorias="presupuesto.categorias"
+            :mes="mesSeleccionado"
+            :moneda="presupuesto.moneda"
+          />
+        </div>
+      </UCard>
+
       <!-- Tabla de movimientos -->
       <UCard v-if="!modoEdicion">
         <template #header>
@@ -218,6 +234,16 @@
               </h2>
               <div class="flex items-center gap-2">
                 <UBadge v-if="movimientosPaginados" color="gray" variant="subtle">{{ movimientosPaginados.total }}</UBadge>
+                <UButton
+                  v-if="mesSeleccionado"
+                  icon="i-heroicons-arrow-path"
+                  color="violet"
+                  variant="ghost"
+                  size="xs"
+                  :loading="aplicandoRecurrentes"
+                  aria-label="Aplicar movimientos recurrentes del mes anterior"
+                  @click="aplicarRecurrentes"
+                >Recurrentes</UButton>
                 <UButton
                   icon="i-heroicons-arrow-down-tray"
                   color="gray"
@@ -361,6 +387,56 @@ let clienteIdActual = 0
 // Estado para agregar rubros
 const agregandoRubro = ref<number | null>(null)
 const nuevoRubroNombre = ref('')
+
+// ── Totales ──────────────────────────────────────────────────────────────────
+
+function totalRubro(rub: Rubro): number {
+  return rub.valores.reduce((sum, v) =>
+    sum + (modoEdicion.value ? (v.presupuestado ?? 0) : (v.ejecutado ?? 0)), 0)
+}
+
+function totalCategoriaMes(cat: { rubros: Rubro[] }, mes: number): number {
+  return cat.rubros.reduce((sum, r) => {
+    const v = getValor(r, mes)
+    return sum + (modoEdicion.value ? (v?.presupuestado ?? 0) : (v?.ejecutado ?? 0))
+  }, 0)
+}
+
+function totalCategoriaAnual(cat: { rubros: Rubro[] }): number {
+  return cat.rubros.reduce((sum, r) => sum + totalRubro(r), 0)
+}
+
+function fmtCorto(v: number): string {
+  if (v === 0) return '—'
+  if (v >= 1_000_000) return (v / 1_000_000).toFixed(1) + 'M'
+  if (v >= 1_000) return (v / 1_000).toFixed(0) + 'k'
+  return v.toFixed(0)
+}
+
+// ── Recurrentes ───────────────────────────────────────────────────────────────
+
+const aplicandoRecurrentes = ref(false)
+const toast = useToast()
+
+async function aplicarRecurrentes() {
+  if (!clienteIdActual || !mesSeleccionado.value) return
+  aplicandoRecurrentes.value = true
+  try {
+    const res = await post<{ creados: number }>(
+      `/presupuesto/${clienteIdActual}/${anio}/${mesSeleccionado.value}/aplicar-recurrentes`, {}
+    )
+    if (res.creados > 0) {
+      toast.add({ title: `${res.creados} movimiento${res.creados > 1 ? 's' : ''} recurrente${res.creados > 1 ? 's' : ''} aplicado${res.creados > 1 ? 's' : ''}`, color: 'green', icon: 'i-heroicons-check-circle' })
+      await cargarMovimientos()
+    } else {
+      toast.add({ title: 'Sin recurrentes pendientes', description: 'No hay movimientos recurrentes del mes anterior para aplicar.', color: 'blue', icon: 'i-heroicons-information-circle' })
+    }
+  } catch {
+    toast.add({ title: 'Error al aplicar recurrentes', color: 'red', icon: 'i-heroicons-exclamation-triangle' })
+  } finally {
+    aplicandoRecurrentes.value = false
+  }
+}
 
 function toggle(id: number) {
   if (abiertos.value.has(id)) abiertos.value.delete(id)

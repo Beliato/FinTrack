@@ -1,7 +1,7 @@
 import type { Moneda } from '~/types/api'
 
 export function useCurrency() {
-  const TC_DEFAULT = 520 // tipo de cambio CRC/USD por defecto
+  const { tc } = useTipoCambio()
 
   function formatCRC(amount: number | null | undefined): string {
     if (amount == null) return '₡0'
@@ -26,10 +26,11 @@ export function useCurrency() {
     return moneda === 'CRC' ? formatCRC(amount) : formatUSD(amount)
   }
 
-  function convertir(amount: number, de: Moneda, a: Moneda, tc = TC_DEFAULT): number {
+  function convertir(amount: number, de: Moneda, a: Moneda, tcOverride?: number): number {
     if (de === a) return amount
-    if (de === 'CRC' && a === 'USD') return amount / tc
-    if (de === 'USD' && a === 'CRC') return amount * tc
+    const rate = tcOverride ?? tc.value ?? 520
+    if (de === 'CRC' && a === 'USD') return amount / rate
+    if (de === 'USD' && a === 'CRC') return amount * rate
     return amount
   }
 

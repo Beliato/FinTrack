@@ -81,6 +81,14 @@ export interface MovimientoPresupuesto {
   monto: number
   descripcion: string | null
   fecha: string
+  recurrente: boolean
+}
+
+export interface ResumenCategoriaPdf {
+  categoria: string
+  presupuestado: number
+  ejecutado: number
+  diferencia_pct: number | null
 }
 
 export interface MovimientosPaginados {

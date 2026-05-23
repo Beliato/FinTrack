@@ -76,6 +76,26 @@ def obtener_cliente(
     return cliente
 
 
+@router.patch("/{cliente_id}/reset-password", status_code=204)
+def resetear_password(
+    cliente_id: int,
+    body: dict,
+    asesor: Usuario = Depends(require_asesor),
+    db: Session = Depends(get_db),
+):
+    """Permite al asesor resetear la contraseña de un cliente."""
+    cliente = db.query(Cliente).filter(
+        Cliente.id == cliente_id, Cliente.asesor_id == asesor.id
+    ).first()
+    if not cliente:
+        raise HTTPException(status_code=404, detail="Cliente no encontrado")
+    nueva = body.get("nueva_password", "")
+    if len(nueva) < 6:
+        raise HTTPException(status_code=400, detail="La contraseña debe tener al menos 6 caracteres")
+    cliente.usuario.hashed_password = hash_password(nueva)
+    db.commit()
+
+
 @router.put("/{cliente_id}", response_model=ClienteOut)
 def actualizar_cliente(
     cliente_id: int,

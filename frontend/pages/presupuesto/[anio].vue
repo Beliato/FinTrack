@@ -23,6 +23,19 @@
           <span class="hidden sm:inline">Agregar gasto / ingreso</span>
           <span class="sm:hidden">Agregar</span>
         </UButton>
+        <!-- Toggle números completos -->
+        <UButton
+          v-if="presupuesto"
+          :icon="numerosCompletos ? 'i-heroicons-calculator' : 'i-heroicons-hashtag'"
+          color="gray"
+          variant="outline"
+          size="sm"
+          :aria-label="numerosCompletos ? 'Mostrar números abreviados' : 'Mostrar números completos'"
+          :aria-pressed="numerosCompletos"
+          @click="numerosCompletos = !numerosCompletos"
+        >
+          <span class="hidden sm:inline">{{ numerosCompletos ? 'Abreviar' : 'Completo' }}</span>
+        </UButton>
         <!-- Toggle modo edición -->
         <UButton
           v-if="presupuesto"
@@ -139,6 +152,7 @@
                       :valor="getValor(rub, mes)"
                       :moneda="presupuesto!.moneda"
                       :modo="modoEdicion ? 'presupuesto' : 'ejecucion'"
+                      :compacto="!numerosCompletos"
                       @actualizar="modoEdicion
                         ? actualizarPresupuestado(rub.id, mes, $event, rub)
                         : actualizarEjecucion(rub.id, mes, $event)"
@@ -371,6 +385,12 @@ const presupuesto = ref<Presupuesto | null>(null)
 const resumen = ref<ResumenAnual | null>(null)
 const abiertos = ref(new Set<number>())
 const modoEdicion = ref(false)
+const numerosCompletos = ref(
+  import.meta.client ? localStorage.getItem('presupuesto:numerosCompletos') === 'true' : false
+)
+watch(numerosCompletos, v => {
+  if (import.meta.client) localStorage.setItem('presupuesto:numerosCompletos', String(v))
+})
 const cambiosSinGuardar = ref(false)
 const modalAbierto = ref(false)
 const modalEdicionAbierto = ref(false)
@@ -408,6 +428,12 @@ function totalCategoriaAnual(cat: { rubros: Rubro[] }): number {
 
 function fmtCorto(v: number): string {
   if (v === 0) return '—'
+  if (numerosCompletos.value) {
+    const moneda = presupuesto.value?.moneda
+    return moneda === 'CRC'
+      ? v.toLocaleString('es-CR', { minimumFractionDigits: 0, maximumFractionDigits: 0 })
+      : v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  }
   if (v >= 1_000_000) return (v / 1_000_000).toFixed(1) + 'M'
   if (v >= 1_000) return (v / 1_000).toFixed(0) + 'k'
   return v.toFixed(0)

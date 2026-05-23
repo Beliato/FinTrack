@@ -153,6 +153,7 @@
                       :moneda="presupuesto!.moneda"
                       :modo="modoEdicion ? 'presupuesto' : 'ejecucion'"
                       :compacto="!numerosCompletos"
+                      :mostrar-barra="!modoEdicion && mes === mesActual"
                       @actualizar="modoEdicion
                         ? actualizarPresupuestado(rub.id, mes, $event, rub)
                         : actualizarEjecucion(rub.id, mes, $event)"

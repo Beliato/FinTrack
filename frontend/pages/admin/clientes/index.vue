@@ -45,7 +45,15 @@
       </UCard>
     </div>
 
-    <UAlert v-if="!loading && !clientes.length" color="blue" icon="i-heroicons-information-circle" description="No hay clientes asignados aún." />
+    <EmptyState
+      v-if="!loading && !clientes.length"
+      icon="i-heroicons-users"
+      title="Sin clientes asignados"
+      description="Creá tu primer cliente para comenzar a gestionar sus finanzas."
+      action="Nuevo cliente"
+      action-icon="i-heroicons-plus"
+      @action="modalNuevo = true"
+    />
 
     <!-- Modal nuevo cliente -->
     <UModal v-model="modalNuevo">

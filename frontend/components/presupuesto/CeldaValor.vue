@@ -25,6 +25,18 @@
           <span v-else class="text-gray-200 dark:text-gray-700">—</span>
         </template>
       </div>
+      <!-- Mini barra de progreso de ejecución -->
+      <div
+        v-if="mostrarBarra && modo === 'ejecucion' && pctEjecucion !== null"
+        class="mt-0.5 h-0.5 bg-gray-100 dark:bg-gray-800 rounded-full overflow-hidden"
+        :title="`${pctEjecucion.toFixed(0)}% ejecutado`"
+      >
+        <div
+          class="h-full rounded-full transition-all duration-500"
+          :class="barraColor"
+          :style="{ width: `${Math.min(100, pctEjecucion)}%` }"
+        />
+      </div>
     </template>
     <template v-else>
       <label :for="`celda-${rubroId}-${mes}`" class="sr-only">
@@ -54,6 +66,7 @@ const props = defineProps<{
   moneda: Moneda
   modo?: 'ejecucion' | 'presupuesto'
   compacto?: boolean
+  mostrarBarra?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -63,6 +76,22 @@ const emit = defineEmits<{
 const editando = ref(false)
 const inputVal = ref('')
 const inputRef = ref<HTMLInputElement | null>(null)
+
+// Porcentaje de ejecución vs presupuestado (para la mini barra)
+const pctEjecucion = computed<number | null>(() => {
+  const ejec = props.valor?.ejecutado
+  const pres = props.valor?.presupuestado
+  if (ejec == null || pres == null || pres <= 0) return null
+  return (ejec / pres) * 100
+})
+
+const barraColor = computed<string>(() => {
+  const pct = pctEjecucion.value
+  if (pct == null) return ''
+  if (pct >= 100) return 'bg-red-500'
+  if (pct >= 80) return 'bg-yellow-400'
+  return 'bg-green-500'
+})
 
 // Color según desvío respecto al presupuestado
 // +15% → #ffcc00 | +25% → #c20606 | sin desvío → color normal

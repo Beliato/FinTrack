@@ -10,10 +10,24 @@
     </div>
 
     <div v-else-if="bolsillos.length" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-4">
-      <TarjetaBolsillo v-for="b in bolsillos" :key="b.id" :bolsillo="b" />
+      <TarjetaBolsillo
+        v-for="b in bolsillos"
+        :key="b.id"
+        :bolsillo="b"
+        :meta-objetivo="metaPorBolsillo.get(b.id)?.valor_objetivo ?? undefined"
+        :meta-nombre="metaPorBolsillo.get(b.id)?.nombre"
+      />
     </div>
 
-    <UAlert v-else color="blue" icon="i-heroicons-information-circle" description="No hay bolsillos de ahorro aún. Creá el primero." />
+    <EmptyState
+      v-else
+      icon="i-heroicons-banknotes"
+      title="Sin bolsillos de ahorro"
+      description="Creá tu primer bolsillo para organizar y hacer seguimiento de tus ahorros."
+      action="Nuevo bolsillo"
+      action-icon="i-heroicons-plus"
+      @action="modalNuevo = true"
+    />
 
     <!-- Modal nuevo bolsillo -->
     <UModal v-model="modalNuevo">
@@ -39,13 +53,14 @@
 </template>
 
 <script setup lang="ts">
-import type { Bolsillo, Moneda } from '~/types/api'
+import type { Bolsillo, Moneda, Meta } from '~/types/api'
 
 const { get, post } = useApi()
 const { resolver: resolverClienteId } = useClienteId()
 
 const loading = ref(true)
 const bolsillos = ref<Bolsillo[]>([])
+const metas = ref<Meta[]>([])
 const modalNuevo = ref(false)
 const nuevoNombre = ref('')
 const nuevaMoneda = ref<Moneda>('CRC')
@@ -53,8 +68,21 @@ const guardando = ref(false)
 
 let clienteId = 0
 
+const metaPorBolsillo = computed(() => {
+  const mapa = new Map<number, Meta>()
+  for (const m of metas.value) {
+    if (m.bolsillo_id != null && m.valor_objetivo) mapa.set(m.bolsillo_id, m)
+  }
+  return mapa
+})
+
 async function cargar() {
-  bolsillos.value = await get<Bolsillo[]>(`/ahorros/${clienteId}`)
+  const [bols, ms] = await Promise.all([
+    get<Bolsillo[]>(`/ahorros/${clienteId}`),
+    get<Meta[]>(`/metas/${clienteId}`).catch(() => [] as Meta[]),
+  ])
+  bolsillos.value = bols
+  metas.value = ms
   loading.value = false
 }
 

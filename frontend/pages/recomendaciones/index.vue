@@ -55,7 +55,12 @@
       </UCard>
     </div>
 
-    <UAlert v-if="!loading && !recomendaciones.length" color="blue" icon="i-heroicons-information-circle" description="No hay recomendaciones aún." />
+    <EmptyState
+      v-if="!loading && !recomendaciones.length"
+      icon="i-heroicons-light-bulb"
+      title="Sin recomendaciones aún"
+      description="El asesor publicará recomendaciones personalizadas para ayudarte a alcanzar tus metas."
+    />
   </div>
 </template>
 

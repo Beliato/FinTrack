@@ -18,6 +18,7 @@
 
     <!-- Cards resumen -->
     <div v-if="resumenMes" class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+      <!-- Ingresos -->
       <UCard>
         <div class="flex items-center gap-2 sm:gap-3">
           <div class="p-1.5 sm:p-2 bg-green-50 dark:bg-green-900/20 rounded-lg shrink-0" aria-hidden="true">
@@ -26,9 +27,13 @@
           <div class="min-w-0">
             <p class="text-xs text-gray-500 dark:text-gray-400">Ingresos</p>
             <p class="text-sm sm:text-lg font-bold text-gray-900 dark:text-white truncate">{{ fmt(resumenMes.total_ingresos) }}</p>
+            <p v-if="deltaIngresos !== null" class="text-xs mt-0.5" :class="deltaIngresos >= 0 ? 'text-green-500' : 'text-red-500'">
+              {{ deltaIngresos >= 0 ? '↑' : '↓' }} {{ Math.abs(deltaIngresos).toFixed(1) }}%
+            </p>
           </div>
         </div>
       </UCard>
+      <!-- Ahorros -->
       <UCard>
         <div class="flex items-center gap-2 sm:gap-3">
           <div class="p-1.5 sm:p-2 bg-blue-50 dark:bg-blue-900/20 rounded-lg shrink-0" aria-hidden="true">
@@ -37,9 +42,13 @@
           <div class="min-w-0">
             <p class="text-xs text-gray-500 dark:text-gray-400">Ahorros</p>
             <p class="text-sm sm:text-lg font-bold text-gray-900 dark:text-white truncate">{{ fmt(resumenMes.total_ahorros) }}</p>
+            <p v-if="deltaAhorros !== null" class="text-xs mt-0.5" :class="deltaAhorros >= 0 ? 'text-green-500' : 'text-red-500'">
+              {{ deltaAhorros >= 0 ? '↑' : '↓' }} {{ Math.abs(deltaAhorros).toFixed(1) }}%
+            </p>
           </div>
         </div>
       </UCard>
+      <!-- Gastos -->
       <UCard>
         <div class="flex items-center gap-2 sm:gap-3">
           <div class="p-1.5 sm:p-2 bg-orange-50 dark:bg-orange-900/20 rounded-lg shrink-0" aria-hidden="true">
@@ -48,9 +57,14 @@
           <div class="min-w-0">
             <p class="text-xs text-gray-500 dark:text-gray-400">Gastos</p>
             <p class="text-sm sm:text-lg font-bold text-gray-900 dark:text-white truncate">{{ fmt(resumenMes.total_gastos) }}</p>
+            <!-- Para gastos, subida es malo (rojo), bajada es bueno (verde) -->
+            <p v-if="deltaGastos !== null" class="text-xs mt-0.5" :class="deltaGastos <= 0 ? 'text-green-500' : 'text-red-500'">
+              {{ deltaGastos >= 0 ? '↑' : '↓' }} {{ Math.abs(deltaGastos).toFixed(1) }}%
+            </p>
           </div>
         </div>
       </UCard>
+      <!-- Estado -->
       <UCard>
         <div class="flex items-center gap-2 sm:gap-3">
           <div class="p-1.5 sm:p-2 rounded-lg shrink-0" :class="resumenMes.estado === 'SUPERAVIT' ? 'bg-green-50 dark:bg-green-900/20' : 'bg-red-50 dark:bg-red-900/20'" aria-hidden="true">
@@ -194,7 +208,14 @@
         </div>
       </template>
       <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2 sm:gap-3">
-        <TarjetaBolsillo v-for="b in bolsillos.slice(0, 8)" :key="b.id" :bolsillo="b" compact />
+        <TarjetaBolsillo
+          v-for="b in bolsillos.slice(0, 8)"
+          :key="b.id"
+          :bolsillo="b"
+          :compact="!metaPorBolsillo.has(b.id)"
+          :meta-objetivo="metaPorBolsillo.get(b.id)?.valor_objetivo ?? undefined"
+          :meta-nombre="metaPorBolsillo.get(b.id)?.nombre"
+        />
       </div>
     </UCard>
 
@@ -236,7 +257,7 @@
 </template>
 
 <script setup lang="ts">
-import type { ResumenAnual, ResumenMensual, Bolsillo } from '~/types/api'
+import type { ResumenAnual, ResumenMensual, Bolsillo, Meta } from '~/types/api'
 
 const { get, post } = useApi()
 const { formatMoneda } = useCurrency()
@@ -259,6 +280,16 @@ const loading = ref(true)
 const creandoPlantilla = ref(false)
 const resumenAnual = ref<ResumenAnual | null>(null)
 const bolsillos = ref<Bolsillo[]>([])
+const metas = ref<Meta[]>([])
+
+// Mapa bolsillo_id → meta para mostrar progreso en TarjetaBolsillo
+const metaPorBolsillo = computed(() => {
+  const mapa = new Map<number, Meta>()
+  for (const m of metas.value) {
+    if (m.bolsillo_id != null && m.valor_objetivo) mapa.set(m.bolsillo_id, m)
+  }
+  return mapa
+})
 const errorEstado = ref<'sin-presupuesto' | 'sin-cliente' | 'acceso-denegado' | 'conexion' | null>(null)
 
 const analisisNarrativo = ref<string | null>(null)
@@ -273,6 +304,19 @@ let clienteIdActual = 0
 const resumenMes = computed<ResumenMensual | null>(() =>
   resumenAnual.value?.meses.find(m => m.mes === mesSeleccionado.value) ?? null
 )
+
+const mesPrevio = computed<ResumenMensual | null>(() =>
+  resumenAnual.value?.meses.find(m => m.mes === mesSeleccionado.value - 1) ?? null
+)
+
+function deltaPct(actual: number, previo: number | undefined | null): number | null {
+  if (previo == null || previo === 0) return null
+  return ((actual - previo) / previo) * 100
+}
+
+const deltaIngresos = computed(() => deltaPct(resumenMes.value?.total_ingresos ?? 0, mesPrevio.value?.total_ingresos))
+const deltaAhorros = computed(() => deltaPct(resumenMes.value?.total_ahorros ?? 0, mesPrevio.value?.total_ahorros))
+const deltaGastos = computed(() => deltaPct(resumenMes.value?.total_gastos ?? 0, mesPrevio.value?.total_gastos))
 
 function fmt(v: number) {
   return formatMoneda(v, resumenAnual.value?.moneda ?? 'CRC')
@@ -294,12 +338,14 @@ async function cargarDatos(cid: number) {
   analisisNarrativo.value = null
   alertas.value = []
   try {
-    const [anual, bols] = await Promise.all([
+    const [anual, bols, ms] = await Promise.all([
       get<ResumenAnual>(`/presupuesto/${cid}/${anioSeleccionado.value}/resumen`),
       get<Bolsillo[]>(`/ahorros/${cid}`),
+      get<Meta[]>(`/metas/${cid}`).catch(() => [] as Meta[]),
     ])
     resumenAnual.value = anual
     bolsillos.value = bols
+    metas.value = ms
     // Cargar alertas del mes seleccionado
     await cargarAlertas(cid)
   } catch (e: unknown) {

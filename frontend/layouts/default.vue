@@ -61,40 +61,50 @@
         </div>
 
         <!-- Nav -->
-        <nav class="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
-          <NuxtLink
-            v-for="item in navItems"
-            :key="item.to"
-            :to="item.to"
-            class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors"
-            :class="[
-              $route.path.startsWith(item.to)
-                ? 'bg-primary-50 dark:bg-primary-900/20 text-primary-700 dark:text-primary-300'
-                : 'text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-gray-900 dark:hover:text-white'
-            ]"
-            :aria-current="$route.path.startsWith(item.to) ? 'page' : undefined"
-            @click="menuAbierto = false"
-          >
-            <UIcon :name="item.icon" class="w-5 h-5 flex-shrink-0" aria-hidden="true" />
-            {{ item.label }}
-          </NuxtLink>
+        <nav class="flex-1 px-3 py-3 overflow-y-auto space-y-4" aria-label="Navegación principal">
+          <div v-for="grupo in navGroups" :key="grupo.label">
+            <p class="px-3 mb-1 text-[10px] font-bold text-gray-400 dark:text-gray-500 uppercase tracking-widest">
+              {{ grupo.label }}
+            </p>
+            <div class="space-y-0.5">
+              <NuxtLink
+                v-for="item in grupo.items"
+                :key="item.to"
+                :to="item.to"
+                class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-colors"
+                :class="[
+                  $route.path === item.to || (item.to !== '/dashboard' && $route.path.startsWith(item.to))
+                    ? 'bg-primary-50 dark:bg-primary-900/20 text-primary-700 dark:text-primary-300'
+                    : 'text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-gray-900 dark:hover:text-white'
+                ]"
+                :aria-current="$route.path === item.to || (item.to !== '/dashboard' && $route.path.startsWith(item.to)) ? 'page' : undefined"
+                @click="menuAbierto = false"
+              >
+                <UIcon :name="item.icon" class="w-4 h-4 flex-shrink-0" aria-hidden="true" />
+                {{ item.label }}
+              </NuxtLink>
+            </div>
+          </div>
 
-          <div v-if="auth.isAsesor" class="pt-4">
-            <p class="px-3 text-xs font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wider mb-2">Asesor</p>
-            <NuxtLink
-              to="/admin/clientes"
-              class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors"
-              :class="[
-                $route.path.startsWith('/admin')
-                  ? 'bg-primary-50 dark:bg-primary-900/20 text-primary-700 dark:text-primary-300'
-                  : 'text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800'
-              ]"
-              :aria-current="$route.path.startsWith('/admin') ? 'page' : undefined"
-              @click="menuAbierto = false"
-            >
-              <UIcon name="i-heroicons-users" class="w-5 h-5 flex-shrink-0" aria-hidden="true" />
-              Mis clientes
-            </NuxtLink>
+          <!-- Sección asesor -->
+          <div v-if="auth.isAsesor">
+            <p class="px-3 mb-1 text-[10px] font-bold text-gray-400 dark:text-gray-500 uppercase tracking-widest">Asesor</p>
+            <div class="space-y-0.5">
+              <NuxtLink
+                to="/admin/clientes"
+                class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-colors"
+                :class="[
+                  $route.path.startsWith('/admin')
+                    ? 'bg-primary-50 dark:bg-primary-900/20 text-primary-700 dark:text-primary-300'
+                    : 'text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800'
+                ]"
+                :aria-current="$route.path.startsWith('/admin') ? 'page' : undefined"
+                @click="menuAbierto = false"
+              >
+                <UIcon name="i-heroicons-users" class="w-4 h-4 flex-shrink-0" aria-hidden="true" />
+                Mis clientes
+              </NuxtLink>
+            </div>
           </div>
         </nav>
 
@@ -150,18 +160,33 @@ onMounted(() => {
 const route = useRoute()
 watch(() => route.path, () => { menuAbierto.value = false })
 
-const navItems = [
-  { to: '/dashboard', label: 'Dashboard', icon: 'i-heroicons-chart-bar' },
-  { to: '/presupuesto', label: 'Presupuesto', icon: 'i-heroicons-calculator' },
-  { to: '/ahorros', label: 'Ahorros', icon: 'i-heroicons-banknotes' },
-  { to: '/prestamos', label: 'Préstamos', icon: 'i-heroicons-building-library' },
-  { to: '/metas', label: 'Mis Metas', icon: 'i-heroicons-flag' },
-  { to: '/prediccion', label: 'Predicción IA', icon: 'i-heroicons-sparkles' },
-  { to: '/situacion', label: 'Situación', icon: 'i-heroicons-scale' },
-  { to: '/tendencia', label: 'Tendencia', icon: 'i-heroicons-arrow-trending-up' },
-  { to: '/diagnostico', label: 'Diagnóstico', icon: 'i-heroicons-clipboard-document-list' },
-  { to: '/recomendaciones', label: 'Recomendaciones', icon: 'i-heroicons-light-bulb' },
-  { to: '/perfil', label: 'Mi Perfil', icon: 'i-heroicons-cog-6-tooth' },
+const navGroups = [
+  {
+    label: 'Tu dinero',
+    items: [
+      { to: '/dashboard', label: 'Dashboard', icon: 'i-heroicons-chart-bar' },
+      { to: '/presupuesto', label: 'Presupuesto', icon: 'i-heroicons-calculator' },
+      { to: '/ahorros', label: 'Ahorros', icon: 'i-heroicons-banknotes' },
+      { to: '/prestamos', label: 'Préstamos', icon: 'i-heroicons-building-library' },
+      { to: '/metas', label: 'Mis Metas', icon: 'i-heroicons-flag' },
+    ],
+  },
+  {
+    label: 'Análisis',
+    items: [
+      { to: '/tendencia', label: 'Tendencia', icon: 'i-heroicons-arrow-trending-up' },
+      { to: '/prediccion', label: 'Predicción IA', icon: 'i-heroicons-sparkles' },
+      { to: '/situacion', label: 'Situación', icon: 'i-heroicons-scale' },
+    ],
+  },
+  {
+    label: 'Personal',
+    items: [
+      { to: '/diagnostico', label: 'Diagnóstico', icon: 'i-heroicons-clipboard-document-list' },
+      { to: '/recomendaciones', label: 'Recomendaciones', icon: 'i-heroicons-light-bulb' },
+      { to: '/perfil', label: 'Mi Perfil', icon: 'i-heroicons-cog-6-tooth' },
+    ],
+  },
 ]
 </script>
 

@@ -9,7 +9,15 @@
       <UIcon name="i-heroicons-arrow-path" class="w-8 h-8 animate-spin text-primary-500" aria-hidden="true" />
     </div>
 
-    <UAlert v-else-if="!metas.length" color="blue" icon="i-heroicons-information-circle" description="No hay metas definidas aún." />
+    <EmptyState
+      v-else-if="!metas.length"
+      icon="i-heroicons-flag"
+      title="Sin metas definidas"
+      description="Definí tus objetivos financieros de corto, mediano y largo plazo."
+      action="Nueva meta"
+      action-icon="i-heroicons-plus"
+      @action="abrirModalNuevo"
+    />
 
     <template v-else>
       <div v-for="(grupo, plazo) in metasAgrupadas" :key="plazo" class="space-y-3">

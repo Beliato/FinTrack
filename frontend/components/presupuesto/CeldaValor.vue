@@ -53,6 +53,7 @@ const props = defineProps<{
   valor: ValorMensual | null
   moneda: Moneda
   modo?: 'ejecucion' | 'presupuesto'
+  compacto?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -81,6 +82,11 @@ const colorEjecucion = computed<{ color: string } | undefined>(() => {
 })
 
 function fmtCorto(v: number): string {
+  if (props.compacto === false) {
+    return props.moneda === 'CRC'
+      ? v.toLocaleString('es-CR', { minimumFractionDigits: 0, maximumFractionDigits: 0 })
+      : v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  }
   if (v >= 1_000_000) return (v / 1_000_000).toFixed(1) + 'M'
   if (v >= 1_000) return (v / 1_000).toFixed(0) + 'k'
   return v.toFixed(0)

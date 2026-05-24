@@ -282,7 +282,7 @@ def crear_movimiento(
         monto=body.monto,
         descripcion=body.descripcion,
         fecha=body.fecha,
-        recurrente=body.recurrente,
+        frecuencia_recurrencia=body.frecuencia_recurrencia,
     )
     db.add(mov)
     db.flush()
@@ -406,7 +406,9 @@ def actualizar_movimiento(
     if body.monto is not None: mov.monto = body.monto
     if body.descripcion is not None: mov.descripcion = body.descripcion
     if body.fecha is not None: mov.fecha = body.fecha
-    if body.recurrente is not None: mov.recurrente = body.recurrente
+    # frecuencia_recurrencia acepta null para marcar como no recurrente
+    if "frecuencia_recurrencia" in body.model_fields_set or body.frecuencia_recurrencia is not None:
+        mov.frecuencia_recurrencia = body.frecuencia_recurrencia
     db.flush()
 
     # Recalcular ejecutado en los rubros/meses afectados
@@ -485,11 +487,11 @@ def aplicar_recurrentes(
 
     rubro_ids_origen = [r.id for cat in presupuesto_origen.categorias for r in cat.rubros]
 
-    # Movimientos recurrentes del mes anterior
+    # Movimientos recurrentes del mes anterior (cualquier frecuencia != null)
     movimientos_origen = db.query(MovimientoPresupuesto).filter(
         MovimientoPresupuesto.rubro_id.in_(rubro_ids_origen),
         MovimientoPresupuesto.mes == mes_origen,
-        MovimientoPresupuesto.recurrente == True,  # noqa: E712
+        MovimientoPresupuesto.frecuencia_recurrencia.isnot(None),
     ).all()
 
     if not movimientos_origen:
@@ -531,7 +533,7 @@ def aplicar_recurrentes(
             monto=orig.monto,
             descripcion=orig.descripcion,
             fecha=fecha_destino,
-            recurrente=orig.recurrente,
+            frecuencia_recurrencia=orig.frecuencia_recurrencia,
         )
         db.add(nuevo)
         db.flush()

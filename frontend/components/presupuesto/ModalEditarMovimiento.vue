@@ -49,6 +49,17 @@
         <UFormGroup label="Fecha">
           <UInput v-model="form.fecha" type="date" />
         </UFormGroup>
+
+        <!-- Recurrencia -->
+        <UFormGroup label="Recurrencia">
+          <USelect
+            v-model="form.frecuencia_recurrencia"
+            :options="opcionesFrecuencia"
+            value-attribute="value"
+            option-attribute="label"
+            placeholder="Sin recurrencia"
+          />
+        </UFormGroup>
       </div>
 
       <template #footer>
@@ -69,11 +80,12 @@
 </template>
 
 <script setup lang="ts">
-import type { Moneda, MovimientoPresupuesto, TipoMovimientoPresupuesto } from '~/types/api'
+import type { Moneda, MovimientoPresupuesto, RecurrenciaCustom, TipoMovimientoPresupuesto } from '~/types/api'
 
 const props = defineProps<{
   movimiento: MovimientoPresupuesto | null
   moneda: Moneda
+  recurrenciasCustom?: RecurrenciaCustom[]
 }>()
 
 const emit = defineEmits<{
@@ -84,11 +96,33 @@ const { patch } = useApi()
 const abierto = defineModel<boolean>({ default: false })
 const guardando = ref(false)
 
+const FRECUENCIAS_ESTANDAR = [
+  { value: null,          label: 'Sin recurrencia' },
+  { value: 'QUINCENAL',   label: 'Quincenal' },
+  { value: 'BISEMANAL',   label: 'Bisemanal' },
+  { value: 'MENSUAL',     label: 'Mensual' },
+  { value: 'TRIMESTRAL',  label: 'Trimestral' },
+  { value: 'SEMESTRAL',   label: 'Semestral' },
+  { value: 'ANUAL',       label: 'Anual' },
+]
+
+function labelCustom(r: RecurrenciaCustom): string {
+  return r.dias ? `✦ ${r.nombre} (cada ${r.dias}d)` : `✦ ${r.nombre}`
+}
+
+const opcionesFrecuencia = computed(() => {
+  const custom = (props.recurrenciasCustom ?? []).map(r => ({ value: r.nombre, label: labelCustom(r) }))
+  return custom.length > 0
+    ? [...FRECUENCIAS_ESTANDAR, { value: '__sep__', label: '─ Mis recurrencias ─', disabled: true }, ...custom]
+    : FRECUENCIAS_ESTANDAR
+})
+
 const form = reactive({
   tipo: 'GASTO' as TipoMovimientoPresupuesto,
   monto: '',
   descripcion: '',
   fecha: '',
+  frecuencia_recurrencia: null as string | null,
 })
 
 // Rellenar el form cuando cambia el movimiento seleccionado
@@ -98,6 +132,7 @@ watch(() => props.movimiento, (mov) => {
     form.monto = String(mov.monto)
     form.descripcion = mov.descripcion ?? ''
     form.fecha = mov.fecha
+    form.frecuencia_recurrencia = mov.frecuencia_recurrencia ?? null
   }
 }, { immediate: true })
 
@@ -112,6 +147,7 @@ async function guardar() {
         monto: Number(form.monto),
         descripcion: form.descripcion || null,
         fecha: form.fecha,
+        frecuencia_recurrencia: form.frecuencia_recurrencia || null,
       }
     )
     emit('actualizado', actualizado)

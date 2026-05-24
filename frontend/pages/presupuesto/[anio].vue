@@ -291,9 +291,10 @@
               <tr class="border-b border-gray-200 dark:border-gray-700">
                 <th scope="col" class="text-left py-2 pr-3 font-medium text-gray-500">Fecha</th>
                 <th scope="col" class="text-left py-2 pr-3 font-medium text-gray-500">Tipo</th>
-                <th scope="col" class="text-left py-2 pr-3 font-medium text-gray-500">Categoría</th>
-                <th scope="col" class="text-left py-2 pr-3 font-medium text-gray-500">Rubro</th>
+                <th scope="col" class="text-left py-2 pr-3 font-medium text-gray-500 hidden sm:table-cell">Categoría</th>
+                <th scope="col" class="text-left py-2 pr-3 font-medium text-gray-500 hidden sm:table-cell">Rubro</th>
                 <th scope="col" class="text-left py-2 pr-3 font-medium text-gray-500">Descripción</th>
+                <th scope="col" class="text-left py-2 pr-3 font-medium text-gray-500 hidden md:table-cell">Recurrencia</th>
                 <th scope="col" class="text-right py-2 font-medium text-gray-500">Monto</th>
                 <th scope="col" class="w-8"><span class="sr-only">Acciones</span></th>
               </tr>
@@ -310,9 +311,15 @@
                     {{ mov.tipo === 'GASTO' ? 'Gasto' : 'Ingreso' }}
                   </UBadge>
                 </td>
-                <td class="py-2 pr-3 text-gray-700 dark:text-gray-300">{{ nombreCategoria(mov.rubro_id) }}</td>
-                <td class="py-2 pr-3 text-gray-700 dark:text-gray-300">{{ nombreRubro(mov.rubro_id) }}</td>
+                <td class="py-2 pr-3 text-gray-700 dark:text-gray-300 hidden sm:table-cell">{{ nombreCategoria(mov.rubro_id) }}</td>
+                <td class="py-2 pr-3 text-gray-700 dark:text-gray-300 hidden sm:table-cell">{{ nombreRubro(mov.rubro_id) }}</td>
                 <td class="py-2 pr-3 text-gray-500 dark:text-gray-400">{{ mov.descripcion ?? '—' }}</td>
+                <td class="py-2 pr-3 hidden md:table-cell">
+                  <UBadge v-if="mov.frecuencia_recurrencia" color="violet" variant="subtle" size="xs">
+                    {{ frecuenciaLabel(mov.frecuencia_recurrencia) }}
+                  </UBadge>
+                  <span v-else class="text-gray-300 dark:text-gray-600">—</span>
+                </td>
                 <td class="py-2 text-right font-medium" :class="mov.tipo === 'GASTO' ? 'text-red-600 dark:text-red-400' : 'text-green-600 dark:text-green-400'">
                   {{ fmtMonto(mov.monto) }}
                 </td>
@@ -352,6 +359,7 @@
       :categorias="presupuesto.categorias"
       :moneda="presupuesto.moneda"
       :mes-actual="mesActual"
+      :recurrencias-custom="recurrenciasCustom"
       @creado="onMovimientoCreado"
     />
 
@@ -361,13 +369,14 @@
       v-model="modalEdicionAbierto"
       :movimiento="movimientoEditando"
       :moneda="presupuesto.moneda"
+      :recurrencias-custom="recurrenciasCustom"
       @actualizado="onMovimientoActualizado"
     />
   </div>
 </template>
 
 <script setup lang="ts">
-import type { MovimientoPresupuesto, MovimientosPaginados, Presupuesto, ResumenAnual, Rubro, ValorMensual } from '~/types/api'
+import type { MovimientoPresupuesto, MovimientosPaginados, Presupuesto, RecurrenciaCustom, ResumenAnual, Rubro, ValorMensual } from '~/types/api'
 
 const route = useRoute()
 const anio = Number(route.params.anio)
@@ -408,6 +417,9 @@ let clienteIdActual = 0
 // Estado para agregar rubros
 const agregandoRubro = ref<number | null>(null)
 const nuevoRubroNombre = ref('')
+
+// Recurrencias custom del usuario (para los modales)
+const recurrenciasCustom = ref<RecurrenciaCustom[]>([])
 
 // ── Totales ──────────────────────────────────────────────────────────────────
 
@@ -490,6 +502,14 @@ function nombreCategoria(rubroId: number): string {
     }
   }
   return '—'
+}
+
+const FRECUENCIA_LABELS: Record<string, string> = {
+  QUINCENAL: 'Quincenal', BISEMANAL: 'Bisemanal', MENSUAL: 'Mensual',
+  TRIMESTRAL: 'Trimestral', SEMESTRAL: 'Semestral', ANUAL: 'Anual',
+}
+function frecuenciaLabel(f: string): string {
+  return FRECUENCIA_LABELS[f] ?? f
 }
 
 function fmtMonto(v: number): string {
@@ -660,12 +680,14 @@ async function cargar(cid: number) {
   loading.value = true
   error.value = null
   try {
-    const [p, r] = await Promise.all([
+    const [p, r, recs] = await Promise.all([
       get<Presupuesto>(`/presupuesto/${cid}/${anio}`),
       get<ResumenAnual>(`/presupuesto/${cid}/${anio}/resumen`),
+      get<RecurrenciaCustom[]>('/auth/me/recurrencias'),
     ])
     presupuesto.value = p
     resumen.value = r
+    recurrenciasCustom.value = recs
     if (p.categorias.length > 0) abiertos.value.add(p.categorias[0].id)
     clienteIdActual = cid
     await cargarMovimientos()

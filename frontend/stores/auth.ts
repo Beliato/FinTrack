@@ -11,6 +11,8 @@ export const useAuthStore = defineStore('auth', () => {
   const isAuthenticated = computed(() => !!token.value && !!usuario.value)
   const isAsesor = computed(() => usuario.value?.rol === 'ASESOR')
   const isCliente = computed(() => usuario.value?.rol === 'CLIENTE')
+  const isIndependiente = computed(() => usuario.value?.rol === 'INDEPENDIENTE')
+  const isClienteOIndependiente = computed(() => isCliente.value || isIndependiente.value)
 
   async function login(email: string, password: string) {
     const config = useRuntimeConfig()
@@ -56,5 +58,5 @@ export const useAuthStore = defineStore('auth', () => {
     if (usuario.value) Object.assign(usuario.value, data)
   }
 
-  return { usuario, token, isAuthenticated, isAsesor, isCliente, login, fetchMe, logout, updateUser }
+  return { usuario, token, isAuthenticated, isAsesor, isCliente, isIndependiente, isClienteOIndependiente, login, fetchMe, logout, updateUser }
 })

@@ -114,7 +114,9 @@
             <UAvatar :alt="auth.usuario?.nombre" size="sm" />
             <div class="flex-1 min-w-0">
               <p class="text-sm font-medium text-gray-900 dark:text-white truncate">{{ auth.usuario?.nombre }}</p>
-              <p class="text-xs text-gray-500 dark:text-gray-400 truncate">{{ auth.usuario?.rol }}</p>
+              <p class="text-xs text-gray-500 dark:text-gray-400 truncate">
+                {{ auth.isAsesor ? 'Asesor' : auth.isIndependiente ? 'Independiente' : 'Cliente' }}
+              </p>
             </div>
             <UButton
               icon="i-heroicons-arrow-right-on-rectangle"
@@ -160,7 +162,7 @@ onMounted(() => {
 const route = useRoute()
 watch(() => route.path, () => { menuAbierto.value = false })
 
-const navGroups = [
+const navGroups = computed(() => [
   {
     label: 'Tu dinero',
     items: [
@@ -183,11 +185,12 @@ const navGroups = [
     label: 'Personal',
     items: [
       { to: '/diagnostico', label: 'Diagnóstico', icon: 'i-heroicons-clipboard-document-list' },
-      { to: '/recomendaciones', label: 'Recomendaciones', icon: 'i-heroicons-light-bulb' },
+      // Recomendaciones solo para clientes asesorados (no independientes)
+      ...(!auth.isIndependiente ? [{ to: '/recomendaciones', label: 'Recomendaciones', icon: 'i-heroicons-light-bulb' }] : []),
       { to: '/perfil', label: 'Mi Perfil', icon: 'i-heroicons-cog-6-tooth' },
     ],
   },
-]
+])
 </script>
 
 <style scoped>

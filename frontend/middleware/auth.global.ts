@@ -1,6 +1,6 @@
 export default defineNuxtRouteMiddleware(async (to) => {
   const auth = useAuthStore()
-  const publicRoutes = ['/login']
+  const publicRoutes = ['/login', '/register', '/forgot-password', '/reset-password']
 
   if (publicRoutes.includes(to.path)) return
 

@@ -14,7 +14,12 @@
       </div>
 
       <div>
-        <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Contraseña</label>
+        <div class="flex items-center justify-between mb-1">
+          <label class="block text-sm font-medium text-gray-700 dark:text-gray-300">Contraseña</label>
+          <NuxtLink to="/forgot-password" class="text-xs text-primary-500 hover:text-primary-700">
+            ¿Olvidaste tu contraseña?
+          </NuxtLink>
+        </div>
         <UInput v-model="form.password" type="password" placeholder="••••••••" icon="i-heroicons-lock-closed" size="lg" class="w-full" autocomplete="current-password" />
       </div>
 
@@ -26,6 +31,15 @@
         Ingresar
       </UButton>
     </UForm>
+
+    <template #footer>
+      <p class="text-center text-sm text-gray-500 dark:text-gray-400">
+        ¿No tenés cuenta?
+        <NuxtLink to="/register" class="text-primary-500 hover:text-primary-700 font-medium ml-1">
+          Registrate gratis
+        </NuxtLink>
+      </p>
+    </template>
   </UCard>
 </template>
 

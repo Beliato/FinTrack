@@ -88,6 +88,7 @@ export interface MovimientoPresupuesto {
 export interface RecurrenciaCustom {
   id: number
   nombre: string
+  dias: number | null
 }
 
 export interface ResumenCategoriaPdf {

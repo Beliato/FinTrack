@@ -64,9 +64,11 @@ class ResetPasswordRequest(BaseModel):
 class RecurrenciaCustomOut(BaseModel):
     id: int
     nombre: str
+    dias: int | None = None
 
     model_config = {"from_attributes": True}
 
 
 class RecurrenciaCustomCreate(BaseModel):
     nombre: str
+    dias: int | None = None  # Intervalo en días (opcional)

@@ -153,8 +153,12 @@ const FRECUENCIAS_ESTANDAR = [
   { value: 'ANUAL',        label: 'Anual' },
 ]
 
+function labelCustom(r: RecurrenciaCustom): string {
+  return r.dias ? `✦ ${r.nombre} (cada ${r.dias}d)` : `✦ ${r.nombre}`
+}
+
 const opcionesFrecuencia = computed(() => {
-  const custom = (props.recurrenciasCustom ?? []).map(r => ({ value: r.nombre, label: `✦ ${r.nombre}` }))
+  const custom = (props.recurrenciasCustom ?? []).map(r => ({ value: r.nombre, label: labelCustom(r) }))
   return custom.length > 0
     ? [...FRECUENCIAS_ESTANDAR, { value: '__sep__', label: '─ Mis recurrencias ─', disabled: true }, ...custom]
     : FRECUENCIAS_ESTANDAR

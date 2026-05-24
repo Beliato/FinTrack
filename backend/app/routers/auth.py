@@ -195,7 +195,9 @@ def crear_recurrencia(
     ).first()
     if existe:
         raise HTTPException(status_code=409, detail="Ya existe una recurrencia con ese nombre")
-    rec = RecurrenciaCustom(usuario_id=current_user.id, nombre=nombre)
+    if body.dias is not None and body.dias < 1:
+        raise HTTPException(status_code=400, detail="Los días deben ser un número positivo")
+    rec = RecurrenciaCustom(usuario_id=current_user.id, nombre=nombre, dias=body.dias)
     db.add(rec)
     db.commit()
     db.refresh(rec)

@@ -100,9 +100,12 @@
             :key="rec.id"
             class="flex items-center justify-between px-3 py-2 rounded-lg bg-gray-50 dark:bg-gray-800"
           >
-            <div class="flex items-center gap-2">
-              <span class="text-purple-500 text-xs">✦</span>
-              <span class="text-sm text-gray-800 dark:text-gray-200">{{ rec.nombre }}</span>
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="text-purple-500 text-xs shrink-0">✦</span>
+              <span class="text-sm text-gray-800 dark:text-gray-200 truncate">{{ rec.nombre }}</span>
+              <span v-if="rec.dias" class="text-xs text-gray-400 dark:text-gray-500 shrink-0">
+                · cada {{ rec.dias }} día{{ rec.dias === 1 ? '' : 's' }}
+              </span>
             </div>
             <UButton
               icon="i-heroicons-trash"
@@ -117,26 +120,36 @@
         </div>
 
         <!-- Agregar nueva -->
-        <div class="flex gap-2">
-          <UInput
-            v-model="nuevaRecurrencia"
-            placeholder="Ej: Cada primer viernes del mes"
-            class="flex-1"
-            maxlength="100"
-            @keyup.enter="agregarRecurrencia"
-          />
-          <UButton
-            icon="i-heroicons-plus"
-            :loading="agregando"
-            :disabled="!nuevaRecurrencia.trim()"
-            @click="agregarRecurrencia"
-          >
-            Agregar
-          </UButton>
+        <div class="space-y-2">
+          <div class="flex gap-2">
+            <UInput
+              v-model="nuevaRecurrencia"
+              placeholder="Nombre (ej: Pago gym)"
+              class="flex-1"
+              maxlength="100"
+              @keyup.enter="agregarRecurrencia"
+            />
+            <UInput
+              v-model.number="nuevaRecurrenciaDias"
+              type="number"
+              placeholder="Días"
+              class="w-20"
+              :min="1"
+              :max="365"
+            />
+            <UButton
+              icon="i-heroicons-plus"
+              :loading="agregando"
+              :disabled="!nuevaRecurrencia.trim()"
+              @click="agregarRecurrencia"
+            >
+              Agregar
+            </UButton>
+          </div>
+          <p class="text-xs text-gray-400 dark:text-gray-500">
+            <span class="font-medium text-gray-500 dark:text-gray-400">Días</span> es el intervalo de repetición (ej: 30 para mensual, 15 para quincenal). Es opcional — sirve de referencia al aplicar recurrentes.
+          </p>
         </div>
-        <p class="text-xs text-gray-400 dark:text-gray-500 mt-2">
-          Estas opciones aparecerán en el selector de recurrencia al registrar movimientos.
-        </p>
       </UCard>
     </template>
   </div>
@@ -159,6 +172,7 @@ const formPassword = reactive({ actual: '', nueva: '', confirmar: '' })
 // Recurrencias personalizadas
 const recurrencias = ref<RecurrenciaCustom[]>([])
 const nuevaRecurrencia = ref('')
+const nuevaRecurrenciaDias = ref<number | ''>('')
 const agregando = ref(false)
 const eliminandoId = ref<number | null>(null)
 
@@ -226,11 +240,15 @@ async function cambiarPassword() {
 async function agregarRecurrencia() {
   const nombre = nuevaRecurrencia.value.trim()
   if (!nombre) return
+  const dias = nuevaRecurrenciaDias.value !== '' && Number(nuevaRecurrenciaDias.value) > 0
+    ? Number(nuevaRecurrenciaDias.value)
+    : null
   agregando.value = true
   try {
-    const nueva = await post<RecurrenciaCustom>('/auth/me/recurrencias', { nombre })
+    const nueva = await post<RecurrenciaCustom>('/auth/me/recurrencias', { nombre, dias })
     recurrencias.value.push(nueva)
     nuevaRecurrencia.value = ''
+    nuevaRecurrenciaDias.value = ''
     toast.add({ title: 'Recurrencia agregada', color: 'green', icon: 'i-heroicons-check-circle' })
   } catch (e: any) {
     toast.add({ title: 'Error', description: e?.message ?? '', color: 'red', icon: 'i-heroicons-exclamation-triangle' })

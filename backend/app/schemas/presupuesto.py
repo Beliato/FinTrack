@@ -95,7 +95,7 @@ class MovimientoCreate(BaseModel):
     monto: float = Field(gt=0)
     descripcion: str | None = None
     fecha: date
-    recurrente: bool = False
+    frecuencia_recurrencia: str | None = None  # null = no recurrente
 
 
 class MovimientoUpdate(BaseModel):
@@ -105,7 +105,7 @@ class MovimientoUpdate(BaseModel):
     monto: float | None = Field(default=None, gt=0)
     descripcion: str | None = None
     fecha: date | None = None
-    recurrente: bool | None = None
+    frecuencia_recurrencia: str | None = None
 
 
 class MovimientoOut(BaseModel):
@@ -116,7 +116,7 @@ class MovimientoOut(BaseModel):
     monto: float
     descripcion: str | None
     fecha: date
-    recurrente: bool
+    frecuencia_recurrencia: str | None
 
     model_config = {"from_attributes": True}
 

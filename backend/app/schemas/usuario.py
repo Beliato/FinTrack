@@ -59,3 +59,14 @@ class ForgotPasswordRequest(BaseModel):
 class ResetPasswordRequest(BaseModel):
     token: str
     nueva_password: str
+
+
+class RecurrenciaCustomOut(BaseModel):
+    id: int
+    nombre: str
+
+    model_config = {"from_attributes": True}
+
+
+class RecurrenciaCustomCreate(BaseModel):
+    nombre: str

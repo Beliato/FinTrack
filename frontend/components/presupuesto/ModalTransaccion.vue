@@ -83,17 +83,16 @@
           <UInput v-model="form.fecha" type="date" />
         </UFormGroup>
 
-        <!-- Recurrente -->
-        <UCheckbox
-          v-model="form.recurrente"
-          label="Movimiento recurrente"
-          :ui="{ label: 'text-sm text-gray-700 dark:text-gray-300' }"
-        >
-          <template #label>
-            <span class="text-sm text-gray-700 dark:text-gray-300">Recurrente</span>
-            <span class="text-xs text-gray-400 dark:text-gray-500 ml-1">— se puede reaplicar al mes siguiente</span>
-          </template>
-        </UCheckbox>
+        <!-- Recurrencia -->
+        <UFormGroup label="Recurrencia">
+          <USelect
+            v-model="form.frecuencia_recurrencia"
+            :options="opcionesFrecuencia"
+            value-attribute="value"
+            option-attribute="label"
+            placeholder="Sin recurrencia"
+          />
+        </UFormGroup>
       </div>
 
       <template #footer>
@@ -114,13 +113,14 @@
 </template>
 
 <script setup lang="ts">
-import type { Categoria, Moneda, MovimientoPresupuesto, TipoMovimientoPresupuesto } from '~/types/api'
+import type { Categoria, Moneda, MovimientoPresupuesto, RecurrenciaCustom, TipoMovimientoPresupuesto } from '~/types/api'
 
 const props = defineProps<{
   categorias: Categoria[]
   moneda: Moneda
   mesActual: number
   movimiento?: MovimientoPresupuesto  // presente = modo edición
+  recurrenciasCustom?: RecurrenciaCustom[]
 }>()
 
 const emit = defineEmits<{
@@ -143,6 +143,23 @@ function categoriaDeRubro(rubroId: number): number | undefined {
   return undefined
 }
 
+const FRECUENCIAS_ESTANDAR = [
+  { value: null,           label: 'Sin recurrencia' },
+  { value: 'QUINCENAL',    label: 'Quincenal' },
+  { value: 'BISEMANAL',    label: 'Bisemanal' },
+  { value: 'MENSUAL',      label: 'Mensual' },
+  { value: 'TRIMESTRAL',   label: 'Trimestral' },
+  { value: 'SEMESTRAL',    label: 'Semestral' },
+  { value: 'ANUAL',        label: 'Anual' },
+]
+
+const opcionesFrecuencia = computed(() => {
+  const custom = (props.recurrenciasCustom ?? []).map(r => ({ value: r.nombre, label: `✦ ${r.nombre}` }))
+  return custom.length > 0
+    ? [...FRECUENCIAS_ESTANDAR, { value: '__sep__', label: '─ Mis recurrencias ─', disabled: true }, ...custom]
+    : FRECUENCIAS_ESTANDAR
+})
+
 function formVacio() {
   return {
     tipo: 'GASTO' as TipoMovimientoPresupuesto,
@@ -152,7 +169,7 @@ function formVacio() {
     monto: '',
     descripcion: '',
     fecha: new Date().toISOString().slice(0, 10),
-    recurrente: false,
+    frecuencia_recurrencia: null as string | null,
   }
 }
 
@@ -165,7 +182,7 @@ function formDeMovimiento(m: MovimientoPresupuesto) {
     monto: String(m.monto),
     descripcion: m.descripcion ?? '',
     fecha: m.fecha,
-    recurrente: m.recurrente ?? false,
+    frecuencia_recurrencia: m.frecuencia_recurrencia ?? null,
   }
 }
 
@@ -212,7 +229,7 @@ async function guardar() {
       monto: Number(form.monto),
       descripcion: form.descripcion || null,
       fecha: form.fecha,
-      recurrente: form.recurrente,
+      frecuencia_recurrencia: form.frecuencia_recurrencia || null,
     }
 
     if (editando.value && props.movimiento) {

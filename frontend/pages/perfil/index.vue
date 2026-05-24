@@ -80,14 +80,72 @@
           </div>
         </template>
       </UCard>
+
+      <!-- Recurrencias personalizadas -->
+      <UCard>
+        <template #header>
+          <h2 class="text-sm font-semibold text-gray-900 dark:text-white flex items-center gap-2">
+            <UIcon name="i-heroicons-arrow-path" class="w-4 h-4 text-purple-500" />
+            Recurrencias personalizadas
+          </h2>
+        </template>
+
+        <!-- Lista de recurrencias -->
+        <div class="space-y-2 mb-4">
+          <p v-if="recurrencias.length === 0" class="text-sm text-gray-500 dark:text-gray-400 text-center py-3">
+            No tenés recurrencias personalizadas aún.
+          </p>
+          <div
+            v-for="rec in recurrencias"
+            :key="rec.id"
+            class="flex items-center justify-between px-3 py-2 rounded-lg bg-gray-50 dark:bg-gray-800"
+          >
+            <div class="flex items-center gap-2">
+              <span class="text-purple-500 text-xs">✦</span>
+              <span class="text-sm text-gray-800 dark:text-gray-200">{{ rec.nombre }}</span>
+            </div>
+            <UButton
+              icon="i-heroicons-trash"
+              color="red"
+              variant="ghost"
+              size="2xs"
+              aria-label="Eliminar recurrencia"
+              :loading="eliminandoId === rec.id"
+              @click="eliminarRecurrencia(rec.id)"
+            />
+          </div>
+        </div>
+
+        <!-- Agregar nueva -->
+        <div class="flex gap-2">
+          <UInput
+            v-model="nuevaRecurrencia"
+            placeholder="Ej: Cada primer viernes del mes"
+            class="flex-1"
+            maxlength="100"
+            @keyup.enter="agregarRecurrencia"
+          />
+          <UButton
+            icon="i-heroicons-plus"
+            :loading="agregando"
+            :disabled="!nuevaRecurrencia.trim()"
+            @click="agregarRecurrencia"
+          >
+            Agregar
+          </UButton>
+        </div>
+        <p class="text-xs text-gray-400 dark:text-gray-500 mt-2">
+          Estas opciones aparecerán en el selector de recurrencia al registrar movimientos.
+        </p>
+      </UCard>
     </template>
   </div>
 </template>
 
 <script setup lang="ts">
-import type { Usuario } from '~/types/api'
+import type { RecurrenciaCustom, Usuario } from '~/types/api'
 
-const { get, patch } = useApi()
+const { get, patch, post, del } = useApi()
 const authStore = useAuthStore()
 const toast = useToast()
 
@@ -97,6 +155,12 @@ const guardandoPassword = ref(false)
 
 const formDatos = reactive({ nombre: '', email: '', moneda_preferida: 'CRC' as 'CRC' | 'USD' })
 const formPassword = reactive({ actual: '', nueva: '', confirmar: '' })
+
+// Recurrencias personalizadas
+const recurrencias = ref<RecurrenciaCustom[]>([])
+const nuevaRecurrencia = ref('')
+const agregando = ref(false)
+const eliminandoId = ref<number | null>(null)
 
 const noCoincide = computed(() =>
   formPassword.confirmar.length > 0 && formPassword.nueva !== formPassword.confirmar
@@ -110,10 +174,14 @@ const passwordValida = computed(() =>
 
 async function cargar() {
   try {
-    const user = await get<Usuario>('/auth/me')
+    const [user, recs] = await Promise.all([
+      get<Usuario>('/auth/me'),
+      get<RecurrenciaCustom[]>('/auth/me/recurrencias'),
+    ])
     formDatos.nombre = user.nombre
     formDatos.email = user.email
     formDatos.moneda_preferida = user.moneda_preferida as 'CRC' | 'USD'
+    recurrencias.value = recs
   } finally {
     cargando.value = false
   }
@@ -152,6 +220,35 @@ async function cambiarPassword() {
     toast.add({ title: 'Error al cambiar contraseña', description: e?.message ?? 'Revisá la contraseña actual.', color: 'red', icon: 'i-heroicons-exclamation-triangle' })
   } finally {
     guardandoPassword.value = false
+  }
+}
+
+async function agregarRecurrencia() {
+  const nombre = nuevaRecurrencia.value.trim()
+  if (!nombre) return
+  agregando.value = true
+  try {
+    const nueva = await post<RecurrenciaCustom>('/auth/me/recurrencias', { nombre })
+    recurrencias.value.push(nueva)
+    nuevaRecurrencia.value = ''
+    toast.add({ title: 'Recurrencia agregada', color: 'green', icon: 'i-heroicons-check-circle' })
+  } catch (e: any) {
+    toast.add({ title: 'Error', description: e?.message ?? '', color: 'red', icon: 'i-heroicons-exclamation-triangle' })
+  } finally {
+    agregando.value = false
+  }
+}
+
+async function eliminarRecurrencia(id: number) {
+  eliminandoId.value = id
+  try {
+    await del(`/auth/me/recurrencias/${id}`)
+    recurrencias.value = recurrencias.value.filter(r => r.id !== id)
+    toast.add({ title: 'Recurrencia eliminada', color: 'green', icon: 'i-heroicons-check-circle' })
+  } catch (e: any) {
+    toast.add({ title: 'Error', description: e?.message ?? '', color: 'red', icon: 'i-heroicons-exclamation-triangle' })
+  } finally {
+    eliminandoId.value = null
   }
 }
 

@@ -1,7 +1,7 @@
 from datetime import date, datetime, timezone
 import enum
 
-from sqlalchemy import Boolean, Date, DateTime, Enum, ForeignKey, Integer, Numeric, String, UniqueConstraint
+from sqlalchemy import Date, DateTime, Enum, ForeignKey, Integer, Numeric, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
@@ -91,6 +91,9 @@ class ValorMensual(Base):
     rubro: Mapped["RubroPresupuesto"] = relationship(back_populates="valores")
 
 
+FRECUENCIAS_ESTANDAR = ("QUINCENAL", "BISEMANAL", "MENSUAL", "TRIMESTRAL", "SEMESTRAL", "ANUAL")
+
+
 class MovimientoPresupuesto(Base):
     __tablename__ = "movimientos_presupuesto"
 
@@ -101,7 +104,10 @@ class MovimientoPresupuesto(Base):
     monto: Mapped[float] = mapped_column(Numeric(15, 2), nullable=False)
     descripcion: Mapped[str | None] = mapped_column(String(500))
     fecha: Mapped[date] = mapped_column(Date, nullable=False)
-    recurrente: Mapped[bool] = mapped_column(Boolean, default=False)
+    # frecuencia_recurrencia reemplaza el antiguo bool recurrente.
+    # Null = no recurrente. Valores estándar: QUINCENAL, BISEMANAL, MENSUAL,
+    # TRIMESTRAL, SEMESTRAL, ANUAL. También acepta etiquetas custom del usuario.
+    frecuencia_recurrencia: Mapped[str | None] = mapped_column(String(100), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
     )

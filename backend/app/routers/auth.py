@@ -11,10 +11,12 @@ from app.core.deps import get_current_user
 from app.core.security import create_access_token, hash_password, verify_password
 from app.models.cliente import Cliente
 from app.models.reset_token import ResetToken
-from app.models.usuario import Rol, Usuario
+from app.models.usuario import RecurrenciaCustom, Rol, Usuario
 from app.schemas.usuario import (
     ForgotPasswordRequest,
     LoginRequest,
+    RecurrenciaCustomCreate,
+    RecurrenciaCustomOut,
     RegisterRequest,
     ResetPasswordRequest,
     TokenResponse,
@@ -167,3 +169,50 @@ def me_cliente(
     if not cliente:
         raise HTTPException(status_code=404, detail="Perfil de cliente no encontrado")
     return {"id": cliente.id, "nombre": current_user.nombre}
+
+
+# ── Recurrencias custom ────────────────────────────────────────────────────────
+
+@router.get("/me/recurrencias", response_model=list[RecurrenciaCustomOut])
+def listar_recurrencias(current_user: Usuario = Depends(get_current_user), db: Session = Depends(get_db)):
+    return db.query(RecurrenciaCustom).filter(RecurrenciaCustom.usuario_id == current_user.id).all()
+
+
+@router.post("/me/recurrencias", response_model=RecurrenciaCustomOut, status_code=201)
+def crear_recurrencia(
+    body: RecurrenciaCustomCreate,
+    current_user: Usuario = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    nombre = body.nombre.strip()
+    if not nombre:
+        raise HTTPException(status_code=400, detail="El nombre no puede estar vacío")
+    if len(nombre) > 100:
+        raise HTTPException(status_code=400, detail="El nombre no puede superar 100 caracteres")
+    existe = db.query(RecurrenciaCustom).filter(
+        RecurrenciaCustom.usuario_id == current_user.id,
+        RecurrenciaCustom.nombre == nombre,
+    ).first()
+    if existe:
+        raise HTTPException(status_code=409, detail="Ya existe una recurrencia con ese nombre")
+    rec = RecurrenciaCustom(usuario_id=current_user.id, nombre=nombre)
+    db.add(rec)
+    db.commit()
+    db.refresh(rec)
+    return rec
+
+
+@router.delete("/me/recurrencias/{recurrencia_id}", status_code=204)
+def eliminar_recurrencia(
+    recurrencia_id: int,
+    current_user: Usuario = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    rec = db.query(RecurrenciaCustom).filter(
+        RecurrenciaCustom.id == recurrencia_id,
+        RecurrenciaCustom.usuario_id == current_user.id,
+    ).first()
+    if not rec:
+        raise HTTPException(status_code=404, detail="Recurrencia no encontrada")
+    db.delete(rec)
+    db.commit()

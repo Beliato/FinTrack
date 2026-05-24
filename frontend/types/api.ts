@@ -1,6 +1,7 @@
 export type Rol = 'ASESOR' | 'CLIENTE' | 'INDEPENDIENTE'
 export type TipoMovimientoPresupuesto = 'GASTO' | 'INGRESO'
 export type Moneda = 'CRC' | 'USD'
+export type FrecuenciaRecurrencia = 'QUINCENAL' | 'BISEMANAL' | 'MENSUAL' | 'TRIMESTRAL' | 'SEMESTRAL' | 'ANUAL'
 export type Plazo = 'CORTO' | 'MEDIANO' | 'LARGO'
 export type EstadoPresupuesto = 'SUPERAVIT' | 'DEFICIT' | 'EQUILIBRIO'
 
@@ -81,7 +82,12 @@ export interface MovimientoPresupuesto {
   monto: number
   descripcion: string | null
   fecha: string
-  recurrente: boolean
+  frecuencia_recurrencia: string | null
+}
+
+export interface RecurrenciaCustom {
+  id: number
+  nombre: string
 }
 
 export interface ResumenCategoriaPdf {

@@ -124,7 +124,7 @@
           <div class="flex gap-2">
             <UInput
               v-model="nuevaRecurrencia"
-              placeholder="Nombre (ej: Pago gym)"
+              placeholder="Ej: Cada 45 días, Cada primer viernes"
               class="flex-1"
               maxlength="100"
               @keyup.enter="agregarRecurrencia"
@@ -147,7 +147,7 @@
             </UButton>
           </div>
           <p class="text-xs text-gray-400 dark:text-gray-500">
-            <span class="font-medium text-gray-500 dark:text-gray-400">Días</span> es el intervalo de repetición (ej: 30 para mensual, 15 para quincenal). Es opcional — sirve de referencia al aplicar recurrentes.
+            El nombre describe el patrón de frecuencia (ej: "Cada 45 días"). El número de días es opcional y sirve de referencia al momento de aplicar recurrentes.
           </p>
         </div>
       </UCard>

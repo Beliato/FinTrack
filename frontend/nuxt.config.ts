@@ -64,7 +64,4 @@ export default defineNuxtConfig({
     strict: true,
   },
 
-  nitro: {
-    preset: 'netlify',
-  },
 })

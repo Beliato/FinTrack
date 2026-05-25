@@ -25,11 +25,11 @@ export default defineNuxtConfig({
       globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}'],
       runtimeCaching: [
         {
-          // Cachea llamadas a la API (tanto local como producción)
-          urlPattern: ({ url }: { url: URL }) => {
-            const apiBase = process.env.NUXT_PUBLIC_API_BASE || 'http://localhost:8000'
-            return url.href.startsWith(apiBase)
-          },
+          // Regex construido en build time — workbox lo puede serializar correctamente
+          urlPattern: new RegExp(
+            '^' + (process.env.NUXT_PUBLIC_API_BASE || 'http://localhost:8000')
+              .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+          ),
           handler: 'NetworkFirst' as const,
           options: { cacheName: 'api-cache', networkTimeoutSeconds: 5 },
         },

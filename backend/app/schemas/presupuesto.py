@@ -96,6 +96,11 @@ class MovimientoCreate(BaseModel):
     descripcion: str | None = None
     fecha: date
     frecuencia_recurrencia: str | None = None  # null = no recurrente
+    # Moneda en la que el usuario ingresa el monto. None = moneda del presupuesto.
+    moneda: Moneda | None = None
+    # Tipo de cambio (CRC por USD) al momento de registrar. Requerido solo si
+    # `moneda` difiere de la del presupuesto.
+    tipo_cambio: float | None = Field(default=None, gt=0)
 
 
 class MovimientoUpdate(BaseModel):
@@ -117,6 +122,8 @@ class MovimientoOut(BaseModel):
     descripcion: str | None
     fecha: date
     frecuencia_recurrencia: str | None
+    moneda: Moneda | None
+    tipo_cambio: float | None
 
     model_config = {"from_attributes": True}
 

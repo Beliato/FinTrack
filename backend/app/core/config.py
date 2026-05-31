@@ -11,6 +11,9 @@ class Settings(BaseSettings):
     JWT_EXPIRE_MINUTES: int = 1440
     CORS_ORIGINS: str = "http://localhost:3000"
     DEBUG: bool = True
+    # Autoregistro público (self-service). Desactivado por defecto: las cuentas
+    # se crean vía asesor. Poner ALLOW_SELF_REGISTRATION=true para reactivarlo.
+    ALLOW_SELF_REGISTRATION: bool = False
     DEEPSEEK_API_KEY: str = ""
     RESEND_API_KEY: str = ""
     RESEND_FROM: str = "FinTrack <noreply@fintrack.app>"

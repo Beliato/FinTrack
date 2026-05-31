@@ -10,12 +10,15 @@ export type NombreCategoria =
   | 'MEDICINA' | 'MOVILIDAD' | 'ALIMENTACION' | 'CREDITOS'
   | 'RECREACION' | 'MASCOTAS' | 'REGALOS' | 'OTROS' | 'IMPREVISTOS'
 
+export type ModoMultimoneda = 'CONVERTIR' | 'ORIGINAL'
+
 export interface Usuario {
   id: number
   email: string
   nombre: string
   rol: Rol
   moneda_preferida: Moneda
+  modo_multimoneda: ModoMultimoneda
 }
 
 export interface TokenResponse {
@@ -83,6 +86,9 @@ export interface MovimientoPresupuesto {
   descripcion: string | null
   fecha: string
   frecuencia_recurrencia: string | null
+  // null = moneda del presupuesto (movimientos históricos / misma moneda)
+  moneda: Moneda | null
+  tipo_cambio: number | null
 }
 
 export interface RecurrenciaCustom {

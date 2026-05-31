@@ -1,6 +1,6 @@
 from pydantic import BaseModel, EmailStr
 
-from app.models.usuario import Moneda, Rol
+from app.models.usuario import ModoMultimoneda, Moneda, Rol
 
 
 class UsuarioOut(BaseModel):
@@ -9,6 +9,7 @@ class UsuarioOut(BaseModel):
     nombre: str
     rol: Rol
     moneda_preferida: Moneda
+    modo_multimoneda: ModoMultimoneda
 
     model_config = {"from_attributes": True}
 
@@ -41,6 +42,7 @@ class UsuarioUpdateMe(BaseModel):
     nombre: str | None = None
     email: EmailStr | None = None
     moneda_preferida: Moneda | None = None
+    modo_multimoneda: ModoMultimoneda | None = None
     password_actual: str | None = None
     nueva_password: str | None = None
 

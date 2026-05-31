@@ -32,14 +32,6 @@
       </UButton>
     </UForm>
 
-    <template #footer>
-      <p class="text-center text-sm text-gray-500 dark:text-gray-400">
-        ¿No tenés cuenta?
-        <NuxtLink to="/register" class="text-primary-500 hover:text-primary-700 font-medium ml-1">
-          Registrate gratis
-        </NuxtLink>
-      </p>
-    </template>
   </UCard>
 </template>
 

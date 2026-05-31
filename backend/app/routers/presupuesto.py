@@ -5,7 +5,6 @@ from datetime import date
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query
 from fastapi.responses import StreamingResponse
-from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -20,7 +19,7 @@ from app.schemas.presupuesto import (
     PresupuestoCreate, PresupuestoOut, ResumenAnual, ResumenMensual,
     RubroCreate, RubroOut, ValorMensualUpdate, ValorPresupuestadoUpdate,
 )
-from app.models.usuario import Moneda
+from app.models.usuario import ModoMultimoneda, Moneda
 from app.services.presupuesto_service import (
     CATEGORIAS_AHORRO, CATEGORIAS_INGRESO, PLANTILLA_PRESUPUESTO, calcular_resumen_anual,
 )
@@ -57,6 +56,82 @@ def _cliente_id_de_rubro(rubro: RubroPresupuesto) -> int:
 
 def _cliente_id_de_movimiento(mov: MovimientoPresupuesto) -> int:
     return mov.rubro.categoria.presupuesto.cliente_id
+
+
+# ── Multimoneda ───────────────────────────────────────────────────────────────
+
+def _convertir_a_moneda_presupuesto(monto, moneda_mov, moneda_presupuesto, tipo_cambio) -> float:
+    """Convierte el monto de un movimiento a la moneda del presupuesto.
+
+    - `moneda_mov` None o igual a la del presupuesto → factor 1 (movimientos
+      históricos y de misma moneda quedan idénticos).
+    - `tipo_cambio` está expresado en CRC por USD.
+    Nunca corrompe datos: si falta el TC necesario, devuelve el monto sin tocar.
+    """
+    if monto is None:
+        return 0.0
+    m = float(monto)
+    if moneda_mov is None or moneda_mov == moneda_presupuesto:
+        return m
+    tc = float(tipo_cambio) if tipo_cambio else 0.0
+    if tc <= 0:
+        return m
+    if moneda_presupuesto == Moneda.CRC and moneda_mov == Moneda.USD:
+        return m * tc          # USD → CRC
+    if moneda_presupuesto == Moneda.USD and moneda_mov == Moneda.CRC:
+        return m / tc          # CRC → USD
+    return m
+
+
+def _recalcular_ejecutado(rubro_id: int, mes: int, db: Session) -> None:
+    """Recalcula ValorMensual.ejecutado como la suma de los movimientos del
+    rubro/mes, cada uno convertido a la moneda del presupuesto.
+
+    Es self-describing por fila: usa la moneda y el TC propios de cada
+    movimiento, nunca una preferencia global → cambiar el modo del usuario
+    jamás reinterpreta datos ya guardados.
+    """
+    rubro = db.query(RubroPresupuesto).filter(RubroPresupuesto.id == rubro_id).first()
+    if not rubro:
+        return
+    moneda_presupuesto = rubro.categoria.presupuesto.moneda
+    movs = db.query(MovimientoPresupuesto).filter(
+        MovimientoPresupuesto.rubro_id == rubro_id,
+        MovimientoPresupuesto.mes == mes,
+    ).all()
+    total = sum(
+        _convertir_a_moneda_presupuesto(m.monto, m.moneda, moneda_presupuesto, m.tipo_cambio)
+        for m in movs
+    )
+    valor = db.query(ValorMensual).filter(
+        ValorMensual.rubro_id == rubro_id,
+        ValorMensual.mes == mes,
+    ).first()
+    if valor:
+        valor.ejecutado = float(total) if total else None
+    elif total:
+        db.add(ValorMensual(rubro_id=rubro_id, mes=mes, ejecutado=float(total)))
+
+
+def _normalizar_moneda(body_moneda, body_tc, monto, moneda_presupuesto, modo):
+    """Decide cómo almacenar (monto, moneda, tipo_cambio) según el modo del usuario.
+
+    - Misma moneda que el presupuesto → moneda NULL (representación histórica).
+    - CONVERTIR → convierte y almacena ya en la moneda del presupuesto (moneda NULL).
+    - ORIGINAL  → conserva monto y moneda originales + tipo de cambio.
+    """
+    moneda_mov = body_moneda or moneda_presupuesto
+    if moneda_mov == moneda_presupuesto:
+        return float(monto), None, None
+    if not body_tc or body_tc <= 0:
+        raise HTTPException(
+            status_code=400,
+            detail="Se requiere un tipo de cambio para registrar en una moneda distinta a la del presupuesto",
+        )
+    if modo == ModoMultimoneda.CONVERTIR:
+        convertido = _convertir_a_moneda_presupuesto(monto, moneda_mov, moneda_presupuesto, body_tc)
+        return float(convertido), None, None
+    return float(monto), moneda_mov, float(body_tc)
 
 
 # ── Endpoints ─────────────────────────────────────────────────────────────────
@@ -275,11 +350,18 @@ def crear_movimiento(
     rubro = _get_rubro_or_404(body.rubro_id, db)
     check_acceso_cliente(_cliente_id_de_rubro(rubro), current_user, db)
 
+    moneda_presupuesto = rubro.categoria.presupuesto.moneda
+    monto, moneda, tipo_cambio = _normalizar_moneda(
+        body.moneda, body.tipo_cambio, body.monto, moneda_presupuesto, current_user.modo_multimoneda
+    )
+
     mov = MovimientoPresupuesto(
         rubro_id=body.rubro_id,
         mes=body.mes,
         tipo=body.tipo,
-        monto=body.monto,
+        monto=monto,
+        moneda=moneda,
+        tipo_cambio=tipo_cambio,
         descripcion=body.descripcion,
         fecha=body.fecha,
         frecuencia_recurrencia=body.frecuencia_recurrencia,
@@ -287,20 +369,7 @@ def crear_movimiento(
     db.add(mov)
     db.flush()
 
-    # Recalcular ejecutado como suma de todos los movimientos del rubro/mes
-    total = db.query(func.sum(MovimientoPresupuesto.monto)).filter(
-        MovimientoPresupuesto.rubro_id == body.rubro_id,
-        MovimientoPresupuesto.mes == body.mes,
-    ).scalar() or 0
-
-    valor = db.query(ValorMensual).filter(
-        ValorMensual.rubro_id == body.rubro_id,
-        ValorMensual.mes == body.mes,
-    ).first()
-    if valor:
-        valor.ejecutado = float(total)
-    else:
-        db.add(ValorMensual(rubro_id=body.rubro_id, mes=body.mes, ejecutado=float(total)))
+    _recalcular_ejecutado(body.rubro_id, body.mes, db)
 
     db.commit()
     db.refresh(mov)
@@ -365,6 +434,12 @@ def exportar_movimientos_csv(
     check_acceso_cliente(cliente_id, current_user, db)
     rubro_ids = _rubro_ids_de_presupuesto(cliente_id, anio, db)
 
+    presupuesto = db.query(Presupuesto).filter(
+        Presupuesto.cliente_id == cliente_id,
+        Presupuesto.anio == anio,
+    ).first()
+    moneda_presupuesto = presupuesto.moneda.value if presupuesto else ""
+
     q = db.query(MovimientoPresupuesto).filter(
         MovimientoPresupuesto.rubro_id.in_(rubro_ids)
     )
@@ -375,9 +450,10 @@ def exportar_movimientos_csv(
 
     output = io.StringIO()
     writer = csv.writer(output)
-    writer.writerow(["id", "fecha", "mes", "tipo", "monto", "descripcion", "rubro_id"])
+    writer.writerow(["id", "fecha", "mes", "tipo", "monto", "moneda", "tipo_cambio", "descripcion", "rubro_id"])
     for m in movimientos:
-        writer.writerow([m.id, m.fecha, m.mes, m.tipo, m.monto, m.descripcion or "", m.rubro_id])
+        moneda_mov = m.moneda.value if m.moneda else moneda_presupuesto
+        writer.writerow([m.id, m.fecha, m.mes, m.tipo, m.monto, moneda_mov, m.tipo_cambio or "", m.descripcion or "", m.rubro_id])
 
     output.seek(0)
     filename = f"movimientos_{anio}{f'_mes{mes}' if mes else ''}.csv"
@@ -411,20 +487,9 @@ def actualizar_movimiento(
         mov.frecuencia_recurrencia = body.frecuencia_recurrencia
     db.flush()
 
-    # Recalcular ejecutado en los rubros/meses afectados
+    # Recalcular ejecutado en los rubros/meses afectados (convirtiendo por fila)
     for rubro_id, mes in {(old_rubro_id, old_mes), (mov.rubro_id, mov.mes)}:
-        total = db.query(func.sum(MovimientoPresupuesto.monto)).filter(
-            MovimientoPresupuesto.rubro_id == rubro_id,
-            MovimientoPresupuesto.mes == mes,
-        ).scalar() or 0
-        valor = db.query(ValorMensual).filter(
-            ValorMensual.rubro_id == rubro_id,
-            ValorMensual.mes == mes,
-        ).first()
-        if valor:
-            valor.ejecutado = float(total) if total else None
-        elif float(total) > 0:
-            db.add(ValorMensual(rubro_id=rubro_id, mes=mes, ejecutado=float(total)))
+        _recalcular_ejecutado(rubro_id, mes, db)
 
     db.commit()
     db.refresh(mov)
@@ -445,18 +510,8 @@ def eliminar_movimiento(
     db.delete(mov)
     db.flush()
 
-    # Recalcular ejecutado sin este movimiento
-    total = db.query(func.sum(MovimientoPresupuesto.monto)).filter(
-        MovimientoPresupuesto.rubro_id == rubro_id,
-        MovimientoPresupuesto.mes == mes,
-    ).scalar() or 0
-
-    valor = db.query(ValorMensual).filter(
-        ValorMensual.rubro_id == rubro_id,
-        ValorMensual.mes == mes,
-    ).first()
-    if valor:
-        valor.ejecutado = float(total) if total else None
+    # Recalcular ejecutado sin este movimiento (convirtiendo por fila)
+    _recalcular_ejecutado(rubro_id, mes, db)
     db.commit()
 
 
@@ -531,6 +586,8 @@ def aplicar_recurrentes(
             mes=mes,
             tipo=orig.tipo,
             monto=orig.monto,
+            moneda=orig.moneda,
+            tipo_cambio=orig.tipo_cambio,
             descripcion=orig.descripcion,
             fecha=fecha_destino,
             frecuencia_recurrencia=orig.frecuencia_recurrencia,
@@ -538,19 +595,8 @@ def aplicar_recurrentes(
         db.add(nuevo)
         db.flush()
 
-        # Recalcular ejecutado del rubro/mes destino
-        total = db.query(func.sum(MovimientoPresupuesto.monto)).filter(
-            MovimientoPresupuesto.rubro_id == rubro_id_destino,
-            MovimientoPresupuesto.mes == mes,
-        ).scalar() or 0
-        valor = db.query(ValorMensual).filter(
-            ValorMensual.rubro_id == rubro_id_destino,
-            ValorMensual.mes == mes,
-        ).first()
-        if valor:
-            valor.ejecutado = float(total)
-        else:
-            db.add(ValorMensual(rubro_id=rubro_id_destino, mes=mes, ejecutado=float(total)))
+        # Recalcular ejecutado del rubro/mes destino (convirtiendo por fila)
+        _recalcular_ejecutado(rubro_id_destino, mes, db)
 
         creados.append(nuevo)
 

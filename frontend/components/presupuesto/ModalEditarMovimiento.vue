@@ -38,8 +38,11 @@
 
         <UFormGroup label="Monto">
           <UInput v-model="form.monto" type="number" placeholder="0">
-            <template #leading><span class="text-gray-400 text-sm">{{ moneda === 'CRC' ? '₡' : '$' }}</span></template>
+            <template #leading><span class="text-gray-400 text-sm">{{ monedaMov === 'CRC' ? '₡' : '$' }}</span></template>
           </UInput>
+          <p v-if="movimiento?.moneda && movimiento.moneda !== moneda" class="text-xs text-gray-400 mt-1">
+            Este movimiento está en {{ movimiento.moneda }}.
+          </p>
         </UFormGroup>
 
         <UFormGroup label="Descripción">
@@ -95,6 +98,10 @@ const emit = defineEmits<{
 const { patch } = useApi()
 const abierto = defineModel<boolean>({ default: false })
 const guardando = ref(false)
+
+// La moneda del movimiento (null = moneda del presupuesto). La edición conserva
+// la moneda con la que se registró; solo se edita el monto.
+const monedaMov = computed<Moneda>(() => props.movimiento?.moneda ?? props.moneda)
 
 const FRECUENCIAS_ESTANDAR = [
   { value: null,          label: 'Sin recurrencia' },

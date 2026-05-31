@@ -32,6 +32,23 @@
               class="w-full"
             />
           </div>
+          <div>
+            <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Movimientos en otra moneda</label>
+            <USelect
+              v-model="formDatos.modo_multimoneda"
+              :options="[
+                { label: 'Convertir al guardar', value: 'CONVERTIR' },
+                { label: 'Guardar en moneda original', value: 'ORIGINAL' },
+              ]"
+              class="w-full"
+            />
+            <p class="text-xs text-gray-400 dark:text-gray-500 mt-1">
+              Define qué pasa cuando registrás un gasto/ingreso en una moneda distinta a la del presupuesto.
+              <strong>Convertir</strong>: se guarda ya convertido a la moneda del presupuesto.
+              <strong>Original</strong>: se guarda en su moneda y se convierte solo al sumar.
+              Cambiar esta opción no afecta los movimientos ya registrados.
+            </p>
+          </div>
         </div>
         <template #footer>
           <div class="flex justify-end">
@@ -166,7 +183,12 @@ const cargando = ref(true)
 const guardandoDatos = ref(false)
 const guardandoPassword = ref(false)
 
-const formDatos = reactive({ nombre: '', email: '', moneda_preferida: 'CRC' as 'CRC' | 'USD' })
+const formDatos = reactive({
+  nombre: '',
+  email: '',
+  moneda_preferida: 'CRC' as 'CRC' | 'USD',
+  modo_multimoneda: 'CONVERTIR' as 'CONVERTIR' | 'ORIGINAL',
+})
 const formPassword = reactive({ actual: '', nueva: '', confirmar: '' })
 
 // Recurrencias personalizadas
@@ -195,6 +217,7 @@ async function cargar() {
     formDatos.nombre = user.nombre
     formDatos.email = user.email
     formDatos.moneda_preferida = user.moneda_preferida as 'CRC' | 'USD'
+    formDatos.modo_multimoneda = (user.modo_multimoneda ?? 'CONVERTIR') as 'CONVERTIR' | 'ORIGINAL'
     recurrencias.value = recs
   } finally {
     cargando.value = false
@@ -208,6 +231,7 @@ async function guardarDatos() {
       nombre: formDatos.nombre,
       email: formDatos.email,
       moneda_preferida: formDatos.moneda_preferida,
+      modo_multimoneda: formDatos.modo_multimoneda,
     })
     authStore.updateUser(updated)
     toast.add({ title: 'Perfil actualizado', color: 'green', icon: 'i-heroicons-check-circle' })

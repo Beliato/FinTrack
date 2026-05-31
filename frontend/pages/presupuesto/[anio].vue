@@ -321,7 +321,7 @@
                   <span v-else class="text-gray-300 dark:text-gray-600">—</span>
                 </td>
                 <td class="py-2 text-right font-medium" :class="mov.tipo === 'GASTO' ? 'text-red-600 dark:text-red-400' : 'text-green-600 dark:text-green-400'">
-                  {{ fmtMonto(mov.monto) }}
+                  {{ fmtMonto(mov.monto, mov.moneda) }}
                 </td>
                 <td class="py-2 pl-2 whitespace-nowrap">
                   <div class="flex items-center gap-2">
@@ -376,7 +376,7 @@
 </template>
 
 <script setup lang="ts">
-import type { MovimientoPresupuesto, MovimientosPaginados, Presupuesto, RecurrenciaCustom, ResumenAnual, Rubro, ValorMensual } from '~/types/api'
+import type { Moneda, MovimientoPresupuesto, MovimientosPaginados, Presupuesto, RecurrenciaCustom, ResumenAnual, Rubro, ValorMensual } from '~/types/api'
 
 const route = useRoute()
 const anio = Number(route.params.anio)
@@ -512,8 +512,9 @@ function frecuenciaLabel(f: string): string {
   return FRECUENCIA_LABELS[f] ?? f
 }
 
-function fmtMonto(v: number): string {
-  const moneda = presupuesto.value?.moneda
+function fmtMonto(v: number, monedaMov?: Moneda | null): string {
+  // Cada movimiento puede tener su propia moneda; null = la del presupuesto.
+  const moneda = monedaMov ?? presupuesto.value?.moneda
   if (moneda === 'CRC') return `₡${v.toLocaleString('es-CR', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`
   return `$${v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 }
@@ -538,6 +539,21 @@ async function cargarMovimientos() {
   }
 }
 
+// Refresca el ejecutado (y el resumen) desde el backend. Es la fuente de verdad:
+// el ejecutado puede involucrar conversión de monedas, así que no lo calculamos
+// en el cliente sumando montos (que podrían estar en monedas distintas).
+async function refrescarEjecutado() {
+  if (!clienteIdActual) return
+  try {
+    const [p, r] = await Promise.all([
+      get<Presupuesto>(`/presupuesto/${clienteIdActual}/${anio}`),
+      get<ResumenAnual>(`/presupuesto/${clienteIdActual}/${anio}/resumen`),
+    ])
+    presupuesto.value = p
+    resumen.value = r
+  } catch { /* mantener estado actual ante un fallo de red */ }
+}
+
 function editarMovimiento(mov: MovimientoPresupuesto) {
   movimientoEditando.value = mov
   modalEdicionAbierto.value = true
@@ -547,65 +563,27 @@ watch(modalEdicionAbierto, (v) => {
   if (!v) movimientoEditando.value = null
 })
 
-function onMovimientoActualizado(actualizado: MovimientoPresupuesto) {
+async function onMovimientoActualizado(actualizado: MovimientoPresupuesto) {
   const items = movimientosPaginados.value?.items
   if (items) {
     const idx = items.findIndex(m => m.id === actualizado.id)
-    if (idx !== -1) {
-      const viejo = items[idx]
-      items[idx] = actualizado
-      const parejas = new Set([
-        `${viejo.rubro_id}:${viejo.mes}`,
-        `${actualizado.rubro_id}:${actualizado.mes}`,
-      ])
-      for (const clave of parejas) {
-        const [rubroId, mes] = clave.split(':').map(Number)
-        const total = items
-          .filter(m => m.rubro_id === rubroId && m.mes === mes)
-          .reduce((sum, m) => sum + m.monto, 0)
-        const rub = presupuesto.value?.categorias.flatMap(c => c.rubros).find(r => r.id === rubroId)
-        if (rub) {
-          const val = rub.valores.find(v => v.mes === mes)
-          if (val) val.ejecutado = total || null
-          else if (total) rub.valores.push({ mes, presupuestado: null, ejecutado: total })
-        }
-      }
-    }
+    if (idx !== -1) items[idx] = actualizado
   }
+  await refrescarEjecutado()
 }
 
-function onMovimientoCreado(mov: MovimientoPresupuesto & { categoria_id: number }) {
-  // Actualizar el valor ejecutado en la tabla del presupuesto
-  const rub = presupuesto.value?.categorias.flatMap(c => c.rubros).find(r => r.id === mov.rubro_id)
-  if (rub) {
-    const currentItems = movimientosPaginados.value?.items ?? []
-    const totalMes = [...currentItems, mov]
-      .filter(m => m.rubro_id === mov.rubro_id && m.mes === mov.mes)
-      .reduce((sum, m) => sum + m.monto, 0)
-    const val = rub.valores.find(v => v.mes === mov.mes)
-    if (val) val.ejecutado = totalMes
-    else rub.valores.push({ mes: mov.mes, presupuestado: null, ejecutado: totalMes })
-  }
-  // Recargar lista con la página 1
+async function onMovimientoCreado(_mov: MovimientoPresupuesto & { categoria_id: number }) {
   paginaMovimientos.value = 1
-  cargarMovimientos()
+  await cargarMovimientos()
+  await refrescarEjecutado()
 }
 
 async function eliminarMovimiento(mov: MovimientoPresupuesto) {
   const desc = mov.descripcion ? `"${mov.descripcion}"` : `del ${mov.fecha}`
   if (!await confirmEliminar(`el movimiento ${desc}`)) return
   await del(`/presupuesto/movimiento/${mov.id}`)
-  // Actualizar ejecutado en la tabla del presupuesto
-  const rub = presupuesto.value?.categorias.flatMap(c => c.rubros).find(r => r.id === mov.rubro_id)
-  if (rub) {
-    const itemsSinEste = (movimientosPaginados.value?.items ?? []).filter(m => m.id !== mov.id)
-    const totalMes = itemsSinEste
-      .filter(m => m.rubro_id === mov.rubro_id && m.mes === mov.mes)
-      .reduce((sum, m) => sum + m.monto, 0)
-    const val = rub.valores.find(v => v.mes === mov.mes)
-    if (val) val.ejecutado = totalMes || null
-  }
   await cargarMovimientos()
+  await refrescarEjecutado()
 }
 
 async function exportarCSV() {

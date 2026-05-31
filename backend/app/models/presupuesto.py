@@ -102,6 +102,12 @@ class MovimientoPresupuesto(Base):
     mes: Mapped[int] = mapped_column(Integer)  # 1-12
     tipo: Mapped[TipoMovimiento] = mapped_column(Enum(TipoMovimiento), default=TipoMovimiento.GASTO)
     monto: Mapped[float] = mapped_column(Numeric(15, 2), nullable=False)
+    # Moneda en la que está expresado `monto`. NULL = moneda del presupuesto
+    # (default histórico: todos los movimientos previos quedan así → factor 1).
+    moneda: Mapped[Moneda | None] = mapped_column(Enum(Moneda), nullable=True)
+    # Tipo de cambio (CRC por USD) usado al registrar, para auditoría y para
+    # convertir al calcular el ejecutado. NULL cuando moneda == moneda presupuesto.
+    tipo_cambio: Mapped[float | None] = mapped_column(Numeric(12, 4), nullable=True)
     descripcion: Mapped[str | None] = mapped_column(String(500))
     fecha: Mapped[date] = mapped_column(Date, nullable=False)
     # frecuencia_recurrencia reemplaza el antiguo bool recurrente.

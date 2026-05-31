@@ -6,6 +6,7 @@ from slowapi import Limiter
 from slowapi.util import get_remote_address
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.core.database import get_db
 from app.core.deps import get_current_user
 from app.core.security import create_access_token, hash_password, verify_password
@@ -43,6 +44,8 @@ def login(request: Request, body: LoginRequest, db: Session = Depends(get_db)):
 @limiter.limit("5/minute")
 async def register(request: Request, body: RegisterRequest, db: Session = Depends(get_db)):
     """Registro de usuario independiente (self-service, sin asesor)."""
+    if not settings.ALLOW_SELF_REGISTRATION:
+        raise HTTPException(status_code=403, detail="El registro de nuevas cuentas está deshabilitado")
     if db.query(Usuario).filter(Usuario.email == body.email).first():
         raise HTTPException(status_code=400, detail="Email ya registrado")
     if len(body.password) < 6:
@@ -143,6 +146,9 @@ def actualizar_perfil(
 
     if body.moneda_preferida:
         current_user.moneda_preferida = body.moneda_preferida
+
+    if body.modo_multimoneda:
+        current_user.modo_multimoneda = body.modo_multimoneda
 
     if body.nueva_password:
         if not body.password_actual:

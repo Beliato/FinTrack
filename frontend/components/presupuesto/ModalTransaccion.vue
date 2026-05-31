@@ -68,9 +68,26 @@
 
         <!-- Monto -->
         <UFormGroup label="Monto">
-          <UInput v-model="form.monto" type="number" placeholder="0">
-            <template #leading><span class="text-gray-400 text-sm">{{ moneda === 'CRC' ? '₡' : '$' }}</span></template>
-          </UInput>
+          <div class="flex gap-2">
+            <UInput v-model="form.monto" type="number" placeholder="0" class="flex-1">
+              <template #leading><span class="text-gray-400 text-sm">{{ simbolo(form.moneda) }}</span></template>
+            </UInput>
+            <USelect
+              v-model="form.moneda"
+              :options="opcionesMoneda"
+              value-attribute="value"
+              option-attribute="label"
+              class="w-24"
+              aria-label="Moneda del movimiento"
+            />
+          </div>
+          <p v-if="monedaDistinta && montoConvertido !== null" class="text-xs text-gray-500 dark:text-gray-400 mt-1">
+            ≈ {{ simbolo(moneda) }}{{ montoConvertido.toLocaleString('es-CR', { maximumFractionDigits: 2 }) }}
+            <span class="text-gray-400">· {{ textoModo }} · TC {{ tc }}</span>
+          </p>
+          <p v-else-if="monedaDistinta && !tc" class="text-xs text-red-500 mt-1">
+            No se pudo obtener el tipo de cambio. Intentá de nuevo.
+          </p>
         </UFormGroup>
 
         <!-- Descripción -->
@@ -171,6 +188,7 @@ function formVacio() {
     categoria_id: undefined as number | undefined,
     rubro_id: undefined as number | undefined,
     monto: '',
+    moneda: props.moneda as Moneda,
     descripcion: '',
     fecha: new Date().toISOString().slice(0, 10),
     frecuencia_recurrencia: null as string | null,
@@ -184,11 +202,44 @@ function formDeMovimiento(m: MovimientoPresupuesto) {
     categoria_id: categoriaDeRubro(m.rubro_id),
     rubro_id: m.rubro_id,
     monto: String(m.monto),
+    moneda: (m.moneda ?? props.moneda) as Moneda,
     descripcion: m.descripcion ?? '',
     fecha: m.fecha,
     frecuencia_recurrencia: m.frecuencia_recurrencia ?? null,
   }
 }
+
+// ── Moneda / tipo de cambio ─────────────────────────────────────────────────
+const auth = useAuthStore()
+const { tc, fetchTc } = useTipoCambio()
+onMounted(fetchTc)
+watch(abierto, (v) => { if (v) fetchTc() })
+
+const opcionesMoneda = [
+  { value: 'CRC', label: '₡ CRC' },
+  { value: 'USD', label: '$ USD' },
+]
+function simbolo(m: Moneda): string {
+  return m === 'CRC' ? '₡' : '$'
+}
+
+const monedaDistinta = computed(() => form.moneda !== props.moneda)
+
+const montoConvertido = computed<number | null>(() => {
+  if (!monedaDistinta.value) return Number(form.monto) || 0
+  const n = Number(form.monto)
+  if (!n || !tc.value) return null
+  // tc = CRC por USD
+  if (props.moneda === 'CRC' && form.moneda === 'USD') return n * tc.value
+  if (props.moneda === 'USD' && form.moneda === 'CRC') return n / tc.value
+  return n
+})
+
+const textoModo = computed(() =>
+  auth.usuario?.modo_multimoneda === 'ORIGINAL'
+    ? `se guarda en ${form.moneda}`
+    : `se guarda como ${simbolo(props.moneda)}`
+)
 
 const form = reactive(props.movimiento ? formDeMovimiento(props.movimiento) : formVacio())
 
@@ -219,7 +270,8 @@ watch(() => form.categoria_id, (nuevo, viejo) => {
 })
 
 const puedeGuardar = computed(() =>
-  form.rubro_id != null && Number(form.monto) > 0 && form.fecha !== ''
+  form.rubro_id != null && Number(form.monto) > 0 && form.fecha !== '' &&
+  (!monedaDistinta.value || (tc.value ?? 0) > 0)
 )
 
 async function guardar() {
@@ -234,6 +286,8 @@ async function guardar() {
       descripcion: form.descripcion || null,
       fecha: form.fecha,
       frecuencia_recurrencia: form.frecuencia_recurrencia || null,
+      moneda: form.moneda,
+      tipo_cambio: monedaDistinta.value ? tc.value : null,
     }
 
     if (editando.value && props.movimiento) {

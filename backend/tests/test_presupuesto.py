@@ -305,7 +305,7 @@ class TestMovimientos:
         db.flush()
         r = client.get(f"/presupuesto/{cliente.id}/2025/movimientos", headers=asesor_headers)
         assert r.status_code == 200
-        assert len(r.json()) == 1
+        assert len(r.json()["items"]) == 1
 
     def test_listar_movimientos_filtrado_por_mes(self, client, db, cliente, asesor_headers):
         _, _, rub = _crear_presupuesto_minimo(db, cliente.id, 2025)
@@ -315,8 +315,8 @@ class TestMovimientos:
 
         r = client.get(f"/presupuesto/{cliente.id}/2025/movimientos?mes=1", headers=asesor_headers)
         assert r.status_code == 200
-        assert len(r.json()) == 1
-        assert r.json()[0]["mes"] == 1
+        assert len(r.json()["items"]) == 1
+        assert r.json()["items"][0]["mes"] == 1
 
     def test_editar_movimiento(self, client, db, cliente, asesor_headers):
         _, _, rub = _crear_presupuesto_minimo(db, cliente.id, 2025)
@@ -381,3 +381,95 @@ class TestResumenAnual:
     def test_resumen_presupuesto_inexistente_404(self, client, cliente, asesor_headers):
         r = client.get(f"/presupuesto/{cliente.id}/1900/resumen", headers=asesor_headers)
         assert r.status_code == 404
+
+
+# ── Multimoneda ─────────────────────────────────────────────────────────────────
+
+def _ejecutado_rubro(client, headers, cliente_id, anio, rubro_id, mes=1):
+    """Lee el ejecutado de un rubro/mes desde el presupuesto (fuente de verdad)."""
+    r = client.get(f"/presupuesto/{cliente_id}/{anio}", headers=headers)
+    assert r.status_code == 200
+    for cat in r.json()["categorias"]:
+        for rub in cat["rubros"]:
+            if rub["id"] == rubro_id:
+                val = next((v for v in rub["valores"] if v["mes"] == mes), None)
+                return val["ejecutado"] if val else None
+    return None
+
+
+class TestMultimoneda:
+    def test_misma_moneda_guarda_moneda_null(self, client, db, cliente, asesor_headers):
+        """Sin elegir moneda (= la del presupuesto): moneda NULL, sin TC,
+        ejecutado == monto. Garantiza no-impacto para usuarios existentes."""
+        _, _, rub = _crear_presupuesto_minimo(db, cliente.id, 2025)
+        r = client.post("/presupuesto/movimiento", headers=asesor_headers, json={
+            "rubro_id": rub.id, "mes": 1, "tipo": "GASTO", "monto": 50000, "fecha": "2025-01-15",
+        })
+        assert r.status_code == 201
+        data = r.json()
+        assert data["moneda"] is None
+        assert data["tipo_cambio"] is None
+        assert data["monto"] == 50000
+        assert _ejecutado_rubro(client, asesor_headers, cliente.id, 2025, rub.id) == 50000
+
+    def test_modo_convertir(self, client, db, cliente, asesor_headers):
+        """Modo CONVERTIR (default): gasto en USD sobre presupuesto CRC se guarda
+        ya convertido a CRC; moneda queda NULL."""
+        _, _, rub = _crear_presupuesto_minimo(db, cliente.id, 2025)
+        r = client.post("/presupuesto/movimiento", headers=asesor_headers, json={
+            "rubro_id": rub.id, "mes": 1, "tipo": "GASTO", "monto": 10,
+            "fecha": "2025-01-15", "moneda": "USD", "tipo_cambio": 520,
+        })
+        assert r.status_code == 201
+        data = r.json()
+        assert data["monto"] == 5200       # 10 USD * 520
+        assert data["moneda"] is None       # almacenado en moneda del presupuesto
+        assert _ejecutado_rubro(client, asesor_headers, cliente.id, 2025, rub.id) == 5200
+
+    def test_modo_original(self, client, db, cliente, cliente_headers):
+        """Modo ORIGINAL: el gasto en USD conserva su monto y moneda; el ejecutado
+        se calcula convertido a la moneda del presupuesto."""
+        _, _, rub = _crear_presupuesto_minimo(db, cliente.id, 2025)
+        r0 = client.patch("/auth/me", headers=cliente_headers, json={"modo_multimoneda": "ORIGINAL"})
+        assert r0.status_code == 200
+        assert r0.json()["modo_multimoneda"] == "ORIGINAL"
+
+        r = client.post("/presupuesto/movimiento", headers=cliente_headers, json={
+            "rubro_id": rub.id, "mes": 1, "tipo": "GASTO", "monto": 10,
+            "fecha": "2025-01-15", "moneda": "USD", "tipo_cambio": 520,
+        })
+        assert r.status_code == 201
+        data = r.json()
+        assert data["monto"] == 10          # monto original conservado
+        assert data["moneda"] == "USD"
+        assert data["tipo_cambio"] == 520
+        assert _ejecutado_rubro(client, cliente_headers, cliente.id, 2025, rub.id) == 5200
+
+    def test_otra_moneda_sin_tc_falla(self, client, db, cliente, asesor_headers):
+        """Registrar en moneda distinta sin tipo de cambio debe fallar (400)."""
+        _, _, rub = _crear_presupuesto_minimo(db, cliente.id, 2025)
+        r = client.post("/presupuesto/movimiento", headers=asesor_headers, json={
+            "rubro_id": rub.id, "mes": 1, "tipo": "GASTO", "monto": 10,
+            "fecha": "2025-01-15", "moneda": "USD",
+        })
+        assert r.status_code == 400
+
+    def test_cambiar_modo_no_afecta_existentes(self, client, db, cliente, cliente_headers):
+        """GARANTÍA CLAVE: cambiar el modo del usuario no reinterpreta ni altera
+        los movimientos ya guardados ni sus totales."""
+        _, _, rub = _crear_presupuesto_minimo(db, cliente.id, 2025)
+        client.patch("/auth/me", headers=cliente_headers, json={"modo_multimoneda": "ORIGINAL"})
+        mov = client.post("/presupuesto/movimiento", headers=cliente_headers, json={
+            "rubro_id": rub.id, "mes": 1, "tipo": "GASTO", "monto": 10,
+            "fecha": "2025-01-15", "moneda": "USD", "tipo_cambio": 520,
+        }).json()
+        assert mov["monto"] == 10 and mov["moneda"] == "USD"
+        assert _ejecutado_rubro(client, cliente_headers, cliente.id, 2025, rub.id) == 5200
+
+        # Cambiar de modo NO debe tocar lo ya guardado
+        client.patch("/auth/me", headers=cliente_headers, json={"modo_multimoneda": "CONVERTIR"})
+        lista = client.get(f"/presupuesto/{cliente.id}/2025/movimientos", headers=cliente_headers).json()
+        guardado = next(m for m in lista["items"] if m["id"] == mov["id"])
+        assert guardado["monto"] == 10          # intacto
+        assert guardado["moneda"] == "USD"      # intacto
+        assert _ejecutado_rubro(client, cliente_headers, cliente.id, 2025, rub.id) == 5200

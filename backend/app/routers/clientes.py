@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.core.deps import get_current_user, require_asesor
+from app.core.deps import check_acceso_cliente, get_current_user, require_asesor
 from app.core.security import hash_password
 from app.models.cliente import Cliente
 from app.models.usuario import Rol, Usuario
@@ -66,13 +66,8 @@ def obtener_cliente(
     current_user: Usuario = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    check_acceso_cliente(cliente_id, current_user, db)
     cliente = db.query(Cliente).filter(Cliente.id == cliente_id).first()
-    if not cliente:
-        raise HTTPException(status_code=404, detail="Cliente no encontrado")
-    if current_user.rol == Rol.CLIENTE and cliente.usuario_id != current_user.id:
-        raise HTTPException(status_code=403, detail="Acceso denegado")
-    if current_user.rol == Rol.ASESOR and cliente.asesor_id != current_user.id:
-        raise HTTPException(status_code=403, detail="Acceso denegado")
     return cliente
 
 
@@ -103,13 +98,8 @@ def actualizar_cliente(
     current_user: Usuario = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    check_acceso_cliente(cliente_id, current_user, db)
     cliente = db.query(Cliente).filter(Cliente.id == cliente_id).first()
-    if not cliente:
-        raise HTTPException(status_code=404, detail="Cliente no encontrado")
-    if current_user.rol == Rol.CLIENTE and cliente.usuario_id != current_user.id:
-        raise HTTPException(status_code=403, detail="Acceso denegado")
-    if current_user.rol == Rol.ASESOR and cliente.asesor_id != current_user.id:
-        raise HTTPException(status_code=403, detail="Acceso denegado")
     for field, val in body.model_dump(exclude_none=True).items():
         setattr(cliente, field, val)
     db.commit()

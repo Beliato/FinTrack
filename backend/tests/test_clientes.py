@@ -94,6 +94,33 @@ class TestObtenerCliente:
         r = client.get("/clientes/999999", headers=asesor_headers)
         assert r.status_code == 404
 
+    def test_independiente_no_puede_ver_otro_cliente(self, client, db, asesor):
+        """IDOR: un usuario INDEPENDIENTE no debe poder leer el perfil ajeno."""
+        from app.models.usuario import Usuario, Rol, Moneda
+        from app.models.cliente import Cliente
+        from app.core.security import hash_password
+        from app.core.security import create_access_token
+
+        indep_user = Usuario(
+            email="indep@test.com", hashed_password=hash_password("x"),
+            nombre="Indep", rol=Rol.INDEPENDIENTE, moneda_preferida=Moneda.CRC,
+        )
+        db.add(indep_user); db.flush()
+        db.add(Cliente(usuario_id=indep_user.id, asesor_id=None)); db.flush()
+
+        victima_user = Usuario(
+            email="victima@test.com", hashed_password=hash_password("x"),
+            nombre="Victima", rol=Rol.CLIENTE, moneda_preferida=Moneda.CRC,
+        )
+        db.add(victima_user); db.flush()
+        victima = Cliente(usuario_id=victima_user.id, asesor_id=asesor.id)
+        db.add(victima); db.flush()
+
+        token = create_access_token({"sub": str(indep_user.id), "rol": "INDEPENDIENTE"})
+        headers = {"Authorization": f"Bearer {token}"}
+        r = client.get(f"/clientes/{victima.id}", headers=headers)
+        assert r.status_code == 403
+
 
 class TestActualizarCliente:
     def test_actualizar_pais(self, client, cliente, asesor_headers):
@@ -124,3 +151,29 @@ class TestActualizarCliente:
     def test_actualizar_inexistente_404(self, client, asesor_headers):
         r = client.put("/clientes/999999", json={"pais": "US"}, headers=asesor_headers)
         assert r.status_code == 404
+
+    def test_independiente_no_puede_actualizar_otro_cliente(self, client, db, asesor):
+        """IDOR: un usuario INDEPENDIENTE no debe poder modificar el perfil ajeno."""
+        from app.models.usuario import Usuario, Rol, Moneda
+        from app.models.cliente import Cliente
+        from app.core.security import hash_password, create_access_token
+
+        indep_user = Usuario(
+            email="indep2@test.com", hashed_password=hash_password("x"),
+            nombre="Indep2", rol=Rol.INDEPENDIENTE, moneda_preferida=Moneda.CRC,
+        )
+        db.add(indep_user); db.flush()
+        db.add(Cliente(usuario_id=indep_user.id, asesor_id=None)); db.flush()
+
+        victima_user = Usuario(
+            email="victima2@test.com", hashed_password=hash_password("x"),
+            nombre="Victima2", rol=Rol.CLIENTE, moneda_preferida=Moneda.CRC,
+        )
+        db.add(victima_user); db.flush()
+        victima = Cliente(usuario_id=victima_user.id, asesor_id=asesor.id, pais="CR")
+        db.add(victima); db.flush()
+
+        token = create_access_token({"sub": str(indep_user.id), "rol": "INDEPENDIENTE"})
+        headers = {"Authorization": f"Bearer {token}"}
+        r = client.put(f"/clientes/{victima.id}", json={"pais": "US"}, headers=headers)
+        assert r.status_code == 403

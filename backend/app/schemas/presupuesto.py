@@ -124,8 +124,36 @@ class MovimientoOut(BaseModel):
     frecuencia_recurrencia: str | None
     moneda: Moneda | None
     tipo_cambio: float | None
+    bolsillo_id: int | None
+    cubierto_por_ahorro: bool
 
     model_config = {"from_attributes": True}
+
+
+class DepositoAhorroCreate(BaseModel):
+    """Apartar dinero a un bolsillo de ahorro desde el presupuesto.
+    El rubro debe pertenecer a la categoría AHORROS/PROVISIONES."""
+    rubro_id: int
+    mes: int = MES_FIELD
+    monto: float = Field(gt=0)
+    fecha: date
+    bolsillo_id: int
+    descripcion: str | None = None
+    # Tipo de cambio (CRC por USD), requerido solo si la moneda del bolsillo
+    # difiere de la del presupuesto.
+    tipo_cambio: float | None = Field(default=None, gt=0)
+
+
+class PagoDesdeAhorroCreate(BaseModel):
+    """Cubrir un gasto usando dinero de un bolsillo de ahorro.
+    El gasto se lista pero no resta al saldo del mes (cubierto_por_ahorro)."""
+    rubro_id: int
+    mes: int = MES_FIELD
+    monto: float = Field(gt=0)
+    fecha: date
+    bolsillo_id: int
+    descripcion: str | None = None
+    tipo_cambio: float | None = Field(default=None, gt=0)
 
 
 class MovimientosPaginados(BaseModel):

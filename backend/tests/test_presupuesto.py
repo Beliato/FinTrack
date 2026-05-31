@@ -473,3 +473,197 @@ class TestMultimoneda:
         assert guardado["monto"] == 10          # intacto
         assert guardado["moneda"] == "USD"      # intacto
         assert _ejecutado_rubro(client, cliente_headers, cliente.id, 2025, rub.id) == 5200
+
+
+# ── Ahorros desde el presupuesto ─────────────────────────────────────────────────
+
+def _crear_presupuesto_con_ahorro(db, cliente_id, anio=2025, moneda=None):
+    """Crea un presupuesto con una categoría AHORROS (rubro 'Fondo') y una
+    categoría VIVIENDA (rubro 'Alquiler', para pagos). Devuelve (pres, rub_ahorro, rub_gasto)."""
+    from app.models.usuario import Moneda
+    pres = Presupuesto(cliente_id=cliente_id, anio=anio, moneda=moneda or Moneda.CRC)
+    db.add(pres); db.flush()
+
+    cat_ah = CategoriaPresupuesto(presupuesto_id=pres.id, nombre=NombreCategoria.AHORROS_PROVISIONES, orden=0)
+    db.add(cat_ah); db.flush()
+    rub_ah = RubroPresupuesto(categoria_id=cat_ah.id, nombre="Fondo de emergencia", orden=0)
+    db.add(rub_ah); db.flush()
+
+    cat_g = CategoriaPresupuesto(presupuesto_id=pres.id, nombre=NombreCategoria.VIVIENDA, orden=1)
+    db.add(cat_g); db.flush()
+    rub_g = RubroPresupuesto(categoria_id=cat_g.id, nombre="Alquiler", orden=0)
+    db.add(rub_g); db.flush()
+
+    return pres, rub_ah, rub_g
+
+
+def _crear_bolsillo(db, cliente_id, nombre="Mi bolsillo", moneda=None):
+    from app.models.ahorro import BolsilloAhorro
+    from app.models.usuario import Moneda
+    b = BolsilloAhorro(cliente_id=cliente_id, nombre=nombre, moneda=moneda or Moneda.CRC)
+    db.add(b); db.flush()
+    return b
+
+
+def _saldo_bolsillo(client, headers, cliente_id, bolsillo_id):
+    r = client.get(f"/ahorros/{cliente_id}", headers=headers)
+    assert r.status_code == 200
+    b = next((x for x in r.json() if x["id"] == bolsillo_id), None)
+    return b["saldo_actual"] if b else None
+
+
+def _resumen_mes(client, headers, cliente_id, anio, mes=1):
+    r = client.get(f"/presupuesto/{cliente_id}/{anio}/resumen", headers=headers)
+    assert r.status_code == 200
+    return next(m for m in r.json()["meses"] if m["mes"] == mes)
+
+
+class TestAhorrosPresupuesto:
+    def test_deposito_a_ahorro(self, client, db, cliente, asesor_headers):
+        """Depósito: crea movimiento en rubro AHORROS + MovimientoAhorro positivo;
+        el saldo del bolsillo sube y el ahorro del mes sube."""
+        _, rub_ah, _ = _crear_presupuesto_con_ahorro(db, cliente.id, 2025)
+        bolsillo = _crear_bolsillo(db, cliente.id)
+        db.flush()
+
+        r = client.post("/presupuesto/deposito-ahorro", headers=asesor_headers, json={
+            "rubro_id": rub_ah.id, "mes": 1, "monto": 30000, "fecha": "2025-01-10",
+            "bolsillo_id": bolsillo.id, "descripcion": "Ahorro enero",
+        })
+        assert r.status_code == 201
+        data = r.json()
+        assert data["bolsillo_id"] == bolsillo.id
+        assert data["cubierto_por_ahorro"] is False
+
+        # Saldo del bolsillo sube
+        assert _saldo_bolsillo(client, asesor_headers, cliente.id, bolsillo.id) == 30000
+        # El ejecutado del rubro de ahorro sube
+        assert _ejecutado_rubro(client, asesor_headers, cliente.id, 2025, rub_ah.id) == 30000
+        # El resumen del mes cuenta el ahorro
+        resumen = _resumen_mes(client, asesor_headers, cliente.id, 2025)
+        assert resumen["total_ahorros"] == 30000
+
+    def test_pago_desde_ahorro_no_afecta_saldo_del_mes(self, client, db, cliente, asesor_headers):
+        """Pago desde ahorro: baja el bolsillo, se lista el gasto, pero NO afecta
+        el ejecutado del rubro ni el saldo del mes."""
+        _, _, rub_g = _crear_presupuesto_con_ahorro(db, cliente.id, 2025)
+        bolsillo = _crear_bolsillo(db, cliente.id)
+        # Sembrar saldo en el bolsillo
+        from app.models.ahorro import MovimientoAhorro
+        from datetime import date as _date
+        db.add(MovimientoAhorro(bolsillo_id=bolsillo.id, fecha=_date(2025, 1, 1), monto=100000, descripcion="seed"))
+        db.flush()
+
+        r = client.post("/presupuesto/pago-desde-ahorro", headers=asesor_headers, json={
+            "rubro_id": rub_g.id, "mes": 1, "monto": 40000, "fecha": "2025-01-20",
+            "bolsillo_id": bolsillo.id, "descripcion": "Emergencia médica",
+        })
+        assert r.status_code == 201
+        data = r.json()
+        assert data["cubierto_por_ahorro"] is True
+        assert data["bolsillo_id"] == bolsillo.id
+
+        # El bolsillo baja
+        assert _saldo_bolsillo(client, asesor_headers, cliente.id, bolsillo.id) == 60000
+        # El ejecutado del rubro NO cambia (sigue sin ejecutado)
+        assert _ejecutado_rubro(client, asesor_headers, cliente.id, 2025, rub_g.id) in (None, 0, 0.0)
+        # El gasto SÍ aparece en la lista de movimientos
+        lista = client.get(f"/presupuesto/{cliente.id}/2025/movimientos", headers=asesor_headers).json()
+        assert any(m["id"] == data["id"] and m["cubierto_por_ahorro"] for m in lista["items"])
+
+    def test_deposito_conversion_moneda(self, client, db, cliente, asesor_headers):
+        """Presupuesto CRC, bolsillo USD: el movimiento de presupuesto queda en CRC
+        y el del bolsillo en USD usando el tipo de cambio."""
+        from app.models.usuario import Moneda
+        _, rub_ah, _ = _crear_presupuesto_con_ahorro(db, cliente.id, 2025, moneda=Moneda.CRC)
+        bolsillo = _crear_bolsillo(db, cliente.id, nombre="USD", moneda=Moneda.USD)
+        db.flush()
+
+        r = client.post("/presupuesto/deposito-ahorro", headers=asesor_headers, json={
+            "rubro_id": rub_ah.id, "mes": 1, "monto": 52000, "fecha": "2025-01-10",
+            "bolsillo_id": bolsillo.id, "tipo_cambio": 520,
+        })
+        assert r.status_code == 201
+        assert r.json()["monto"] == 52000  # presupuesto en CRC
+        # Bolsillo en USD: 52000 / 520 = 100
+        assert _saldo_bolsillo(client, asesor_headers, cliente.id, bolsillo.id) == 100
+
+    def test_deposito_otra_moneda_sin_tc_falla(self, client, db, cliente, asesor_headers):
+        from app.models.usuario import Moneda
+        _, rub_ah, _ = _crear_presupuesto_con_ahorro(db, cliente.id, 2025, moneda=Moneda.CRC)
+        bolsillo = _crear_bolsillo(db, cliente.id, moneda=Moneda.USD)
+        db.flush()
+        r = client.post("/presupuesto/deposito-ahorro", headers=asesor_headers, json={
+            "rubro_id": rub_ah.id, "mes": 1, "monto": 100, "fecha": "2025-01-10",
+            "bolsillo_id": bolsillo.id,
+        })
+        assert r.status_code == 400
+
+    def test_deposito_rubro_no_ahorro_falla(self, client, db, cliente, asesor_headers):
+        """Depositar a un rubro que no es de AHORROS debe fallar con 400."""
+        _, _, rub_g = _crear_presupuesto_con_ahorro(db, cliente.id, 2025)
+        bolsillo = _crear_bolsillo(db, cliente.id)
+        db.flush()
+        r = client.post("/presupuesto/deposito-ahorro", headers=asesor_headers, json={
+            "rubro_id": rub_g.id, "mes": 1, "monto": 100, "fecha": "2025-01-10",
+            "bolsillo_id": bolsillo.id,
+        })
+        assert r.status_code == 400
+
+    def test_bolsillo_de_otro_cliente_falla(self, client, db, cliente, otro_asesor, asesor_headers):
+        """No se puede depositar a un bolsillo de otro cliente."""
+        from app.models.usuario import Usuario, Rol, Moneda
+        from app.models.cliente import Cliente
+        from app.core.security import hash_password
+        _, rub_ah, _ = _crear_presupuesto_con_ahorro(db, cliente.id, 2025)
+        otro_user = Usuario(email="otrob@test.com", hashed_password=hash_password("x"),
+                            nombre="Otro", rol=Rol.CLIENTE, moneda_preferida=Moneda.CRC)
+        db.add(otro_user); db.flush()
+        otro_cli = Cliente(usuario_id=otro_user.id, asesor_id=otro_asesor.id)
+        db.add(otro_cli); db.flush()
+        bolsillo_ajeno = _crear_bolsillo(db, otro_cli.id)
+        db.flush()
+        r = client.post("/presupuesto/deposito-ahorro", headers=asesor_headers, json={
+            "rubro_id": rub_ah.id, "mes": 1, "monto": 100, "fecha": "2025-01-10",
+            "bolsillo_id": bolsillo_ajeno.id,
+        })
+        assert r.status_code == 403
+
+    def test_borrar_movimiento_presupuesto_borra_el_de_ahorro(self, client, db, cliente, asesor_headers):
+        """Borrar el depósito desde el presupuesto elimina el movimiento de ahorro espejo."""
+        _, rub_ah, _ = _crear_presupuesto_con_ahorro(db, cliente.id, 2025)
+        bolsillo = _crear_bolsillo(db, cliente.id)
+        db.flush()
+        mov = client.post("/presupuesto/deposito-ahorro", headers=asesor_headers, json={
+            "rubro_id": rub_ah.id, "mes": 1, "monto": 25000, "fecha": "2025-01-10",
+            "bolsillo_id": bolsillo.id,
+        }).json()
+        assert _saldo_bolsillo(client, asesor_headers, cliente.id, bolsillo.id) == 25000
+
+        r = client.delete(f"/presupuesto/movimiento/{mov['id']}", headers=asesor_headers)
+        assert r.status_code == 204
+        # El movimiento de ahorro espejo desaparece → saldo vuelve a 0
+        assert _saldo_bolsillo(client, asesor_headers, cliente.id, bolsillo.id) == 0
+        assert _ejecutado_rubro(client, asesor_headers, cliente.id, 2025, rub_ah.id) in (None, 0, 0.0)
+
+    def test_borrar_movimiento_ahorro_borra_el_de_presupuesto(self, client, db, cliente, asesor_headers):
+        """Borrar el movimiento de ahorro espejo desde /ahorros elimina el de presupuesto."""
+        from app.models.ahorro import MovimientoAhorro
+        _, rub_ah, _ = _crear_presupuesto_con_ahorro(db, cliente.id, 2025)
+        bolsillo = _crear_bolsillo(db, cliente.id)
+        db.flush()
+        mov = client.post("/presupuesto/deposito-ahorro", headers=asesor_headers, json={
+            "rubro_id": rub_ah.id, "mes": 1, "monto": 25000, "fecha": "2025-01-10",
+            "bolsillo_id": bolsillo.id,
+        }).json()
+        mov_ahorro = db.query(MovimientoAhorro).filter(
+            MovimientoAhorro.movimiento_presupuesto_id == mov["id"]
+        ).first()
+        assert mov_ahorro is not None
+
+        r = client.delete(f"/ahorros/movimiento/{mov_ahorro.id}", headers=asesor_headers)
+        assert r.status_code == 204
+        # El movimiento de presupuesto espejo desaparece de la lista
+        lista = client.get(f"/presupuesto/{cliente.id}/2025/movimientos", headers=asesor_headers).json()
+        assert all(m["id"] != mov["id"] for m in lista["items"])
+        assert _ejecutado_rubro(client, asesor_headers, cliente.id, 2025, rub_ah.id) in (None, 0, 0.0)

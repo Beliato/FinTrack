@@ -9,14 +9,15 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.deps import check_acceso_cliente, get_current_user
+from app.models.ahorro import BolsilloAhorro, MovimientoAhorro
 from app.models.presupuesto import (
     CategoriaPresupuesto, MovimientoPresupuesto, NombreCategoria,
-    Presupuesto, RubroPresupuesto, ValorMensual
+    Presupuesto, RubroPresupuesto, TipoMovimiento, ValorMensual
 )
 from app.models.usuario import Usuario
 from app.schemas.presupuesto import (
-    MovimientoCreate, MovimientoOut, MovimientosPaginados, MovimientoUpdate,
-    PresupuestoCreate, PresupuestoOut, ResumenAnual, ResumenMensual,
+    DepositoAhorroCreate, MovimientoCreate, MovimientoOut, MovimientosPaginados, MovimientoUpdate,
+    PagoDesdeAhorroCreate, PresupuestoCreate, PresupuestoOut, ResumenAnual, ResumenMensual,
     RubroCreate, RubroOut, ValorMensualUpdate, ValorPresupuestadoUpdate,
 )
 from app.models.usuario import ModoMultimoneda, Moneda
@@ -98,6 +99,9 @@ def _recalcular_ejecutado(rubro_id: int, mes: int, db: Session) -> None:
     movs = db.query(MovimientoPresupuesto).filter(
         MovimientoPresupuesto.rubro_id == rubro_id,
         MovimientoPresupuesto.mes == mes,
+        # Los gastos cubiertos por ahorro no suman al ejecutado: esa plata ya se
+        # contabilizó como ahorro cuando se apartó (evita doble conteo).
+        MovimientoPresupuesto.cubierto_por_ahorro.is_(False),
     ).all()
     total = sum(
         _convertir_a_moneda_presupuesto(m.monto, m.moneda, moneda_presupuesto, m.tipo_cambio)
@@ -496,6 +500,135 @@ def actualizar_movimiento(
     return mov
 
 
+# ── Ahorros desde el presupuesto ────────────────────────────────────────────────
+
+def _get_bolsillo_del_cliente(bolsillo_id: int, cliente_id: int, db: Session) -> BolsilloAhorro:
+    """Obtiene un bolsillo validando que pertenezca al cliente dado."""
+    bolsillo = db.query(BolsilloAhorro).filter(BolsilloAhorro.id == bolsillo_id).first()
+    if not bolsillo:
+        raise HTTPException(status_code=404, detail="Bolsillo no encontrado")
+    if bolsillo.cliente_id != cliente_id:
+        raise HTTPException(status_code=403, detail="El bolsillo no pertenece a este cliente")
+    return bolsillo
+
+
+def _monto_en_moneda_bolsillo(monto, moneda_presupuesto, bolsillo, tipo_cambio) -> float:
+    """Convierte un monto expresado en la moneda del presupuesto a la del bolsillo.
+    Si coinciden, factor 1. Reutiliza el conversor CRC/USD existente."""
+    return _convertir_a_moneda_presupuesto(
+        monto,
+        moneda_mov=moneda_presupuesto,
+        moneda_presupuesto=bolsillo.moneda,
+        tipo_cambio=tipo_cambio,
+    )
+
+
+@router.post("/deposito-ahorro", response_model=MovimientoOut, status_code=201)
+def deposito_ahorro(
+    body: DepositoAhorroCreate,
+    current_user: Usuario = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Aparta dinero a un bolsillo de ahorro desde el presupuesto.
+    Registra el depósito como movimiento en un rubro de AHORROS (cuenta como
+    ahorro y reduce el saldo del mes) y suma al saldo del bolsillo."""
+    rubro = _get_rubro_or_404(body.rubro_id, db)
+    cliente_id = _cliente_id_de_rubro(rubro)
+    check_acceso_cliente(cliente_id, current_user, db)
+
+    if rubro.categoria.nombre not in CATEGORIAS_AHORRO:
+        raise HTTPException(
+            status_code=400,
+            detail="El depósito a un ahorro debe registrarse en un rubro de la categoría Ahorros / Provisiones",
+        )
+
+    bolsillo = _get_bolsillo_del_cliente(body.bolsillo_id, cliente_id, db)
+    moneda_presupuesto = rubro.categoria.presupuesto.moneda
+
+    if bolsillo.moneda != moneda_presupuesto and not body.tipo_cambio:
+        raise HTTPException(
+            status_code=400,
+            detail="Se requiere un tipo de cambio porque el bolsillo está en otra moneda",
+        )
+
+    mov = MovimientoPresupuesto(
+        rubro_id=body.rubro_id,
+        mes=body.mes,
+        tipo=TipoMovimiento.GASTO,
+        monto=float(body.monto),
+        descripcion=body.descripcion,
+        fecha=body.fecha,
+        bolsillo_id=bolsillo.id,
+        cubierto_por_ahorro=False,
+    )
+    db.add(mov)
+    db.flush()
+
+    monto_bolsillo = _monto_en_moneda_bolsillo(body.monto, moneda_presupuesto, bolsillo, body.tipo_cambio)
+    db.add(MovimientoAhorro(
+        bolsillo_id=bolsillo.id,
+        fecha=body.fecha,
+        monto=float(monto_bolsillo),  # positivo = depósito
+        descripcion=body.descripcion or f"Depósito desde presupuesto",
+        movimiento_presupuesto_id=mov.id,
+    ))
+
+    _recalcular_ejecutado(body.rubro_id, body.mes, db)
+    db.commit()
+    db.refresh(mov)
+    return mov
+
+
+@router.post("/pago-desde-ahorro", response_model=MovimientoOut, status_code=201)
+def pago_desde_ahorro(
+    body: PagoDesdeAhorroCreate,
+    current_user: Usuario = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Cubre un gasto usando dinero de un bolsillo de ahorro.
+    El gasto se lista en los movimientos pero NO resta al saldo del mes
+    (cubierto_por_ahorro=True); el saldo del bolsillo baja."""
+    rubro = _get_rubro_or_404(body.rubro_id, db)
+    cliente_id = _cliente_id_de_rubro(rubro)
+    check_acceso_cliente(cliente_id, current_user, db)
+
+    bolsillo = _get_bolsillo_del_cliente(body.bolsillo_id, cliente_id, db)
+    moneda_presupuesto = rubro.categoria.presupuesto.moneda
+
+    if bolsillo.moneda != moneda_presupuesto and not body.tipo_cambio:
+        raise HTTPException(
+            status_code=400,
+            detail="Se requiere un tipo de cambio porque el bolsillo está en otra moneda",
+        )
+
+    mov = MovimientoPresupuesto(
+        rubro_id=body.rubro_id,
+        mes=body.mes,
+        tipo=TipoMovimiento.GASTO,
+        monto=float(body.monto),
+        descripcion=body.descripcion,
+        fecha=body.fecha,
+        bolsillo_id=bolsillo.id,
+        cubierto_por_ahorro=True,
+    )
+    db.add(mov)
+    db.flush()
+
+    monto_bolsillo = _monto_en_moneda_bolsillo(body.monto, moneda_presupuesto, bolsillo, body.tipo_cambio)
+    db.add(MovimientoAhorro(
+        bolsillo_id=bolsillo.id,
+        fecha=body.fecha,
+        monto=-float(monto_bolsillo),  # negativo = retiro
+        descripcion=body.descripcion or "Pago desde ahorro",
+        movimiento_presupuesto_id=mov.id,
+    ))
+
+    _recalcular_ejecutado(body.rubro_id, body.mes, db)
+    db.commit()
+    db.refresh(mov)
+    return mov
+
+
 @router.delete("/movimiento/{movimiento_id}", status_code=204)
 def eliminar_movimiento(
     movimiento_id: int,
@@ -507,6 +640,15 @@ def eliminar_movimiento(
 
     rubro_id = mov.rubro_id
     mes = mov.mes
+
+    # Si el movimiento está ligado a un bolsillo (depósito/pago desde ahorro),
+    # borrar también el movimiento de ahorro espejo para mantener ambos ledgers
+    # sincronizados.
+    if mov.bolsillo_id is not None:
+        db.query(MovimientoAhorro).filter(
+            MovimientoAhorro.movimiento_presupuesto_id == mov.id
+        ).delete(synchronize_session=False)
+
     db.delete(mov)
     db.flush()
 

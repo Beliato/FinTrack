@@ -23,6 +23,28 @@
           <span class="hidden sm:inline">Agregar gasto / ingreso</span>
           <span class="sm:hidden">Agregar</span>
         </UButton>
+        <UButton
+          v-if="presupuesto && !modoEdicion"
+          icon="i-heroicons-arrow-down-on-square-stack"
+          color="green"
+          variant="soft"
+          size="sm"
+          @click="modalDepositoAbierto = true"
+        >
+          <span class="hidden sm:inline">Depositar a ahorro</span>
+          <span class="sm:hidden">Depositar</span>
+        </UButton>
+        <UButton
+          v-if="presupuesto && !modoEdicion"
+          icon="i-heroicons-arrow-up-on-square-stack"
+          color="amber"
+          variant="soft"
+          size="sm"
+          @click="modalPagoAbierto = true"
+        >
+          <span class="hidden sm:inline">Pagar desde ahorro</span>
+          <span class="sm:hidden">Pagar</span>
+        </UButton>
         <!-- Toggle números completos -->
         <UButton
           v-if="presupuesto"
@@ -313,7 +335,15 @@
                 </td>
                 <td class="py-2 pr-3 text-gray-700 dark:text-gray-300 hidden sm:table-cell">{{ nombreCategoria(mov.rubro_id) }}</td>
                 <td class="py-2 pr-3 text-gray-700 dark:text-gray-300 hidden sm:table-cell">{{ nombreRubro(mov.rubro_id) }}</td>
-                <td class="py-2 pr-3 text-gray-500 dark:text-gray-400">{{ mov.descripcion ?? '—' }}</td>
+                <td class="py-2 pr-3 text-gray-500 dark:text-gray-400">
+                  <span>{{ mov.descripcion ?? '—' }}</span>
+                  <UBadge v-if="mov.cubierto_por_ahorro" color="amber" variant="subtle" size="xs" class="ml-1">
+                    Cubierto por ahorro
+                  </UBadge>
+                  <UBadge v-else-if="mov.bolsillo_id" color="green" variant="subtle" size="xs" class="ml-1">
+                    Depósito a ahorro
+                  </UBadge>
+                </td>
                 <td class="py-2 pr-3 hidden md:table-cell">
                   <UBadge v-if="mov.frecuencia_recurrencia" color="violet" variant="subtle" size="xs">
                     {{ frecuenciaLabel(mov.frecuencia_recurrencia) }}
@@ -372,11 +402,33 @@
       :recurrencias-custom="recurrenciasCustom"
       @actualizado="onMovimientoActualizado"
     />
+
+    <!-- Modal depositar a ahorro -->
+    <ModalDepositoAhorro
+      v-if="presupuesto"
+      v-model="modalDepositoAbierto"
+      :categorias="presupuesto.categorias"
+      :bolsillos="bolsillos"
+      :moneda="presupuesto.moneda"
+      :mes-actual="mesActual"
+      @creado="onMovimientoAhorroCreado"
+    />
+
+    <!-- Modal pagar desde ahorro -->
+    <ModalPagoDesdeAhorro
+      v-if="presupuesto"
+      v-model="modalPagoAbierto"
+      :categorias="presupuesto.categorias"
+      :bolsillos="bolsillos"
+      :moneda="presupuesto.moneda"
+      :mes-actual="mesActual"
+      @creado="onMovimientoAhorroCreado"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
-import type { Moneda, MovimientoPresupuesto, MovimientosPaginados, Presupuesto, RecurrenciaCustom, ResumenAnual, Rubro, ValorMensual } from '~/types/api'
+import type { Bolsillo, Moneda, MovimientoPresupuesto, MovimientosPaginados, Presupuesto, RecurrenciaCustom, ResumenAnual, Rubro, ValorMensual } from '~/types/api'
 
 const route = useRoute()
 const anio = Number(route.params.anio)
@@ -403,6 +455,9 @@ watch(numerosCompletos, v => {
 })
 const cambiosSinGuardar = ref(false)
 const modalAbierto = ref(false)
+const modalDepositoAbierto = ref(false)
+const modalPagoAbierto = ref(false)
+const bolsillos = ref<Bolsillo[]>([])
 const modalEdicionAbierto = ref(false)
 const movimientoEditando = ref<MovimientoPresupuesto | null>(null)
 const mesSeleccionado = ref<number | null>(null)
@@ -578,6 +633,19 @@ async function onMovimientoCreado(_mov: MovimientoPresupuesto & { categoria_id: 
   await refrescarEjecutado()
 }
 
+async function onMovimientoAhorroCreado(_mov: MovimientoPresupuesto) {
+  // Un depósito/pago afecta el presupuesto y el saldo de los bolsillos.
+  paginaMovimientos.value = 1
+  await Promise.all([cargarMovimientos(), refrescarEjecutado(), cargarBolsillos()])
+}
+
+async function cargarBolsillos() {
+  if (!clienteIdActual) return
+  try {
+    bolsillos.value = await get<Bolsillo[]>(`/ahorros/${clienteIdActual}`)
+  } catch { /* sin bolsillos disponibles */ }
+}
+
 async function eliminarMovimiento(mov: MovimientoPresupuesto) {
   const desc = mov.descripcion ? `"${mov.descripcion}"` : `del ${mov.fecha}`
   if (!await confirmEliminar(`el movimiento ${desc}`)) return
@@ -668,7 +736,7 @@ async function cargar(cid: number) {
     recurrenciasCustom.value = recs
     if (p.categorias.length > 0) abiertos.value.add(p.categorias[0].id)
     clienteIdActual = cid
-    await cargarMovimientos()
+    await Promise.all([cargarMovimientos(), cargarBolsillos()])
   } catch (e: unknown) {
     error.value = e instanceof Error ? e.message : 'Error al cargar presupuesto'
   } finally {

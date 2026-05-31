@@ -32,6 +32,12 @@ class MovimientoAhorro(Base):
     fecha: Mapped[date] = mapped_column(Date)
     monto: Mapped[float] = mapped_column(Numeric(15, 2))  # positivo=depósito, negativo=retiro
     descripcion: Mapped[str | None] = mapped_column(Text)
+    # Back-link 1:1 con el movimiento de presupuesto que originó este movimiento
+    # de ahorro (depósito o pago desde ahorro). NULL = movimiento creado solo
+    # desde la pantalla de ahorros. Sirve para sincronizar borrados.
+    movimiento_presupuesto_id: Mapped[int | None] = mapped_column(
+        ForeignKey("movimientos_presupuesto.id"), nullable=True
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
     )

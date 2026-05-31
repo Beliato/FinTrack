@@ -107,5 +107,24 @@ def eliminar_movimiento(
     if not mov:
         raise HTTPException(status_code=404, detail="Movimiento no encontrado")
     check_acceso_cliente(mov.bolsillo.cliente_id, current_user, db)
+
+    # Si este movimiento de ahorro nació de un depósito/pago hecho desde el
+    # presupuesto, borrar también el movimiento de presupuesto espejo y recalcular
+    # su ejecutado, para mantener ambos ledgers sincronizados.
+    if mov.movimiento_presupuesto_id is not None:
+        from app.models.presupuesto import MovimientoPresupuesto
+        from app.routers.presupuesto import _recalcular_ejecutado
+        mp = db.query(MovimientoPresupuesto).filter(
+            MovimientoPresupuesto.id == mov.movimiento_presupuesto_id
+        ).first()
+        db.delete(mov)
+        if mp is not None:
+            rubro_id, mes = mp.rubro_id, mp.mes
+            db.delete(mp)
+            db.flush()
+            _recalcular_ejecutado(rubro_id, mes, db)
+        db.commit()
+        return
+
     db.delete(mov)
     db.commit()

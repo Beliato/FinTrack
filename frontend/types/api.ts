@@ -89,6 +89,10 @@ export interface MovimientoPresupuesto {
   // null = moneda del presupuesto (movimientos históricos / misma moneda)
   moneda: Moneda | null
   tipo_cambio: number | null
+  // Vínculo con un bolsillo de ahorro (depósito a / pago desde ahorro)
+  bolsillo_id: number | null
+  // gasto cubierto con dinero de un ahorro: se lista pero no resta al mes
+  cubierto_por_ahorro: boolean
 }
 
 export interface RecurrenciaCustom {

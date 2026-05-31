@@ -1,7 +1,7 @@
 from datetime import date, datetime, timezone
 import enum
 
-from sqlalchemy import Date, DateTime, Enum, ForeignKey, Integer, Numeric, String, UniqueConstraint
+from sqlalchemy import Boolean, Date, DateTime, Enum, ForeignKey, Integer, Numeric, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
@@ -114,6 +114,17 @@ class MovimientoPresupuesto(Base):
     # Null = no recurrente. Valores estándar: QUINCENAL, BISEMANAL, MENSUAL,
     # TRIMESTRAL, SEMESTRAL, ANUAL. También acepta etiquetas custom del usuario.
     frecuencia_recurrencia: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    # Vínculo con un bolsillo de ahorro (depósito a / pago desde un ahorro).
+    # NULL = movimiento normal sin relación con ahorros.
+    bolsillo_id: Mapped[int | None] = mapped_column(
+        ForeignKey("bolsillos_ahorro.id"), nullable=True
+    )
+    # True cuando el gasto fue cubierto con dinero de un ahorro: se lista en los
+    # movimientos pero se EXCLUYE del cálculo del ejecutado (y del saldo del mes),
+    # porque esa plata ya se contabilizó como ahorro cuando se apartó.
+    cubierto_por_ahorro: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default="false", nullable=False
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
     )

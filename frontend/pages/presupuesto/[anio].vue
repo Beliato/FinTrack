@@ -45,6 +45,17 @@
           <span class="hidden sm:inline">Pagar desde ahorro</span>
           <span class="sm:hidden">Pagar</span>
         </UButton>
+        <UButton
+          v-if="presupuesto && !modoEdicion"
+          icon="i-heroicons-lock-closed"
+          color="violet"
+          variant="soft"
+          size="sm"
+          @click="modalCierreAbierto = true"
+        >
+          <span class="hidden sm:inline">Cerrar mes</span>
+          <span class="sm:hidden">Cerrar</span>
+        </UButton>
         <!-- Toggle números completos -->
         <UButton
           v-if="presupuesto"
@@ -424,6 +435,17 @@
       :mes-actual="mesActual"
       @creado="onMovimientoAhorroCreado"
     />
+
+    <!-- Modal cierre de mes -->
+    <ModalCierreMes
+      v-if="presupuesto"
+      v-model="modalCierreAbierto"
+      :cliente-id="clienteIdActual"
+      :anio="anio"
+      :mes="mesSeleccionado ?? mesActual"
+      :moneda="presupuesto.moneda"
+      @aplicado="onCierreAplicado"
+    />
   </div>
 </template>
 
@@ -459,6 +481,7 @@ const modalDepositoAbierto = ref(false)
 const modalPagoAbierto = ref(false)
 const bolsillos = ref<Bolsillo[]>([])
 const modalEdicionAbierto = ref(false)
+const modalCierreAbierto = ref(false)
 const movimientoEditando = ref<MovimientoPresupuesto | null>(null)
 const mesSeleccionado = ref<number | null>(null)
 
@@ -630,6 +653,12 @@ async function onMovimientoActualizado(actualizado: MovimientoPresupuesto) {
 async function onMovimientoCreado(_mov: MovimientoPresupuesto & { categoria_id: number }) {
   paginaMovimientos.value = 1
   await cargarMovimientos()
+  await refrescarEjecutado()
+}
+
+async function onCierreAplicado(_aplicados: number) {
+  // Los ajustes modifican el presupuestado del mes siguiente (posiblemente del
+  // mismo año en curso): refrescar para reflejarlos en la tabla.
   await refrescarEjecutado()
 }
 

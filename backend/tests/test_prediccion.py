@@ -9,7 +9,9 @@ from app.models.presupuesto import (
     RubroPresupuesto, TipoMovimiento, ValorMensual,
 )
 from app.models.usuario import Moneda
-from app.routers.prediccion import _predecir, _tendencia, _weighted_avg
+from app.services.prediccion_service import (
+    _weighted_avg, predecir as _predecir, tendencia as _tendencia,
+)
 
 
 # ── Helpers ───────────────────────────────────────────────────────────────────

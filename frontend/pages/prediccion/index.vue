@@ -31,8 +31,33 @@
         >
           Generar predicción
         </UButton>
+        <UButton
+          v-if="resultado"
+          icon="i-heroicons-arrow-path-rounded-square"
+          color="violet"
+          variant="soft"
+          :disabled="!clienteId"
+          class="col-span-2 sm:col-span-1"
+          @click="modalCierreAbierto = true"
+        >
+          Generar nuevo mes
+        </UButton>
       </div>
+      <p v-if="resultado" class="text-xs text-gray-400 mt-2">
+        "Generar nuevo mes" cierra {{ MESES[mesCierre.mes - 1] }} {{ mesCierre.anio }} y propone
+        el presupuesto de {{ MESES[Number(form.mes) - 1] }} {{ form.anio }} con estos valores.
+      </p>
     </UCard>
+
+    <!-- Modal cierre / generar nuevo mes -->
+    <ModalCierreMes
+      v-if="resultado"
+      v-model="modalCierreAbierto"
+      :cliente-id="clienteId"
+      :anio="mesCierre.anio"
+      :mes="mesCierre.mes"
+      :moneda="resultado.moneda as Moneda"
+    />
 
     <!-- Sin cliente -->
     <UAlert v-if="!clienteId && !cargando" color="amber" icon="i-heroicons-exclamation-triangle" description="Selecciona un cliente primero." />
@@ -177,7 +202,7 @@
 </template>
 
 <script setup lang="ts">
-import type { CategoriaPrediccion, PrediccionResponse, Tendencia } from '~/types/api'
+import type { CategoriaPrediccion, Moneda, PrediccionResponse, Tendencia } from '~/types/api'
 
 const { get } = useApi()
 const { resolver: resolverClienteId } = useClienteId()
@@ -202,6 +227,15 @@ const errorMsg = ref<string | null>(null)
 const resultado = ref<PrediccionResponse | null>(null)
 const clienteId = ref<number>(0)
 const abiertos = ref(new Set<string>())
+const modalCierreAbierto = ref(false)
+
+// El mes a cerrar es el anterior al objetivo: cerrar ese mes propone el
+// presupuesto del mes objetivo (mes_destino = mes_cierre + 1).
+const mesCierre = computed(() => {
+  const m = Number(form.mes)
+  const a = Number(form.anio)
+  return m <= 1 ? { anio: a - 1, mes: 12 } : { anio: a, mes: m - 1 }
+})
 
 const horaGenerado = computed(() => {
   if (!resultado.value) return ''

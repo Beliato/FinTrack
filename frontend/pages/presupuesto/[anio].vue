@@ -233,8 +233,7 @@
                         size="xs"
                         placeholder="Nombre del rubro..."
                         class="flex-1"
-                        @keydown.enter="confirmarRubro(cat.id)"
-                        @keydown.escape="agregandoRubro = null"
+                        @keydown="onKeydownNuevoRubro($event, cat.id)"
                       />
                       <UButton size="xs" @click="confirmarRubro(cat.id)">Agregar</UButton>
                       <UButton size="xs" variant="ghost" color="gray" @click="agregandoRubro = null">Cancelar</UButton>
@@ -735,6 +734,13 @@ async function eliminarRubro(rubroId: number, catId: number) {
   if (!await confirmEliminar(`el rubro "${rub?.nombre ?? 'este rubro'}"`)) return
   await del(`/presupuesto/rubro/${rubroId}`)
   if (cat) cat.rubros = cat.rubros.filter(r => r.id !== rubroId)
+}
+
+// Un solo handler de keydown: dos @keydown con modificadores distintos en el
+// mismo elemento generan propiedades duplicadas que vue-tsc rechaza (TS1117).
+function onKeydownNuevoRubro(e: KeyboardEvent, catId: number) {
+  if (e.key === 'Enter') confirmarRubro(catId)
+  else if (e.key === 'Escape') agregandoRubro.value = null
 }
 
 function iniciarAgregarRubro(catId: number) {

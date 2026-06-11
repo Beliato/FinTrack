@@ -102,7 +102,13 @@ const anioSeleccionado = ref(anioActual)
 const aniosOptions = [2024, 2025, 2026].map(a => ({ label: String(a), value: a }))
 
 const loading = ref(true)
-const tendencia = ref<{ anio: number; moneda: string; categorias: Array<{ nombre: string; meses: Array<{ mes: number; presupuestado: number; ejecutado: number }> }> } | null>(null)
+interface TendenciaResponse {
+  anio: number
+  moneda: string
+  categorias: Array<{ nombre: string; meses: Array<{ mes: number; presupuestado: number; ejecutado: number }> }>
+}
+
+const tendencia = ref<TendenciaResponse | null>(null)
 const categoriasActivas = ref(new Set<string>())
 
 let clienteId = 0
@@ -117,7 +123,7 @@ async function cargar() {
   loading.value = true
   tendencia.value = null
   try {
-    const data = await get<typeof tendencia.value>(`/presupuesto/${clienteId}/${anioSeleccionado.value}/tendencia`)
+    const data = await get<TendenciaResponse>(`/presupuesto/${clienteId}/${anioSeleccionado.value}/tendencia`)
     tendencia.value = data
     // Activar las 5 categorías con más gasto por defecto
     const top5 = [...(data?.categorias ?? [])]

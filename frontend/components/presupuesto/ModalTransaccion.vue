@@ -161,7 +161,7 @@ function categoriaDeRubro(rubroId: number): number | undefined {
 }
 
 const FRECUENCIAS_ESTANDAR = [
-  { value: null,           label: 'Sin recurrencia' },
+  { value: undefined,      label: 'Sin recurrencia' },
   { value: 'QUINCENAL',    label: 'Quincenal' },
   { value: 'BISEMANAL',    label: 'Bisemanal' },
   { value: 'MENSUAL',      label: 'Mensual' },
@@ -191,7 +191,9 @@ function formVacio() {
     moneda: props.moneda as Moneda,
     descripcion: '',
     fecha: new Date().toISOString().slice(0, 10),
-    frecuencia_recurrencia: null as string | null,
+    // undefined (no null) porque USelect de Nuxt UI no acepta null como valor;
+    // al guardar se convierte a null para la API.
+    frecuencia_recurrencia: undefined as string | undefined,
   }
 }
 
@@ -205,7 +207,7 @@ function formDeMovimiento(m: MovimientoPresupuesto) {
     moneda: (m.moneda ?? props.moneda) as Moneda,
     descripcion: m.descripcion ?? '',
     fecha: m.fecha,
-    frecuencia_recurrencia: m.frecuencia_recurrencia ?? null,
+    frecuencia_recurrencia: m.frecuencia_recurrencia ?? undefined,
   }
 }
 

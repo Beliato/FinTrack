@@ -257,7 +257,7 @@
 </template>
 
 <script setup lang="ts">
-import type { ResumenAnual, ResumenMensual, Bolsillo, Meta } from '~/types/api'
+import type { NombreCategoria, ResumenAnual, ResumenMensual, Bolsillo, Meta } from '~/types/api'
 
 const { get, post } = useApi()
 const { formatMoneda } = useCurrency()
@@ -295,7 +295,7 @@ const errorEstado = ref<'sin-presupuesto' | 'sin-cliente' | 'acceso-denegado' | 
 const analisisNarrativo = ref<string | null>(null)
 const generandoAnalisis = ref(false)
 const exportandoPdf = ref(false)
-const alertas = ref<Array<{ categoria: string; presupuestado: number; ejecutado: number; porcentaje: number; nivel: string }>>([])
+const alertas = ref<Array<{ categoria: NombreCategoria; presupuestado: number; ejecutado: number; porcentaje: number; nivel: string }>>([])
 const exportandoPdfAnual = ref(false)
 const { exportarResumenMes, exportarResumenAnual } = usePdfExport()
 

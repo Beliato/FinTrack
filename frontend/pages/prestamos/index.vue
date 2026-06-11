@@ -233,9 +233,11 @@ function mesesRestantes(p: Prestamo): number | null {
 }
 
 const form = reactive({
-  nombre: '', saldo_actual: 0, cuota_mensual: null as number | null,
-  cuotas_pagadas: null as number | null, cuotas_totales: null as number | null,
-  tasa_interes: null as number | null, moneda: 'CRC' as Moneda,
+  // undefined (no null) porque UInput de Nuxt UI no acepta null; al enviar,
+  // JSON.stringify omite las claves undefined y el backend las toma como opcionales.
+  nombre: '', saldo_actual: 0, cuota_mensual: undefined as number | undefined,
+  cuotas_pagadas: undefined as number | undefined, cuotas_totales: undefined as number | undefined,
+  tasa_interes: undefined as number | undefined, moneda: 'CRC' as Moneda,
 })
 
 async function cargar() {

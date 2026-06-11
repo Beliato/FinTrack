@@ -149,13 +149,17 @@ class TestEndpointCierre:
             f"/cierre/{cliente.id}/aplicar",
             headers=asesor_headers,
             json={
-                "anio_destino": 2025,
-                "mes_destino": 4,
+                "anio": 2025,
+                "mes": 3,
                 "ajustes": [{"rubro_id": rubro.id, "nuevo_valor": 230000}],
             },
         )
         assert r.status_code == 200
-        assert r.json()["aplicados"] == 1
+        data = r.json()
+        assert data["aplicados"] == 1
+        assert data["anio_destino"] == 2025
+        assert data["mes_destino"] == 4
+        assert data["presupuesto_creado"] is False
         valor = db.query(ValorMensual).filter(
             ValorMensual.rubro_id == rubro.id, ValorMensual.mes == 4
         ).first()
@@ -184,9 +188,79 @@ class TestEndpointCierre:
             f"/cierre/{cliente.id}/aplicar",
             headers=asesor_headers,
             json={
-                "anio_destino": 2025,
-                "mes_destino": 4,
+                "anio": 2025,
+                "mes": 3,
                 "ajustes": [{"rubro_id": rubro_ajeno.id, "nuevo_valor": 1}],
             },
         )
         assert r.status_code == 403
+
+    def test_aplicar_registra_historial(self, client, db, cliente, asesor_headers):
+        pres = _crear_presupuesto(db, cliente.id, 2025, {
+            NombreCategoria.INGRESOS: {"Salario": {3: (500000, 500000)}},
+            NombreCategoria.VIVIENDA: {"Alquiler": {3: (200000, 180000)}},
+        })
+        rubro = pres.categorias[1].rubros[0]
+        client.post(
+            f"/cierre/{cliente.id}/aplicar",
+            headers=asesor_headers,
+            json={"anio": 2025, "mes": 3,
+                  "ajustes": [{"rubro_id": rubro.id, "nuevo_valor": 190000}]},
+        )
+        r = client.get(f"/cierre/{cliente.id}/historial", headers=asesor_headers)
+        assert r.status_code == 200
+        hist = r.json()
+        assert len(hist) == 1
+        assert hist[0]["anio"] == 2025
+        assert hist[0]["mes"] == 3
+        assert hist[0]["estado"] == "SUPERAVIT"
+        assert hist[0]["n_ajustes"] == 1
+        # El análisis ahora reporta cerrado_en
+        r2 = client.get(f"/cierre/{cliente.id}?anio=2025&mes=3", headers=asesor_headers)
+        assert r2.json()["cerrado_en"] is not None
+
+    def test_recerrar_reemplaza_no_duplica(self, client, db, cliente, asesor_headers):
+        _crear_presupuesto(db, cliente.id, 2025, {
+            NombreCategoria.VIVIENDA: {"Alquiler": {3: (200000, 180000)}},
+        })
+        for _ in range(2):
+            client.post(
+                f"/cierre/{cliente.id}/aplicar",
+                headers=asesor_headers,
+                json={"anio": 2025, "mes": 3, "ajustes": []},
+            )
+        r = client.get(f"/cierre/{cliente.id}/historial", headers=asesor_headers)
+        assert len(r.json()) == 1
+
+    def test_rollover_diciembre_crea_presupuesto_siguiente(self, client, db, cliente, asesor_headers):
+        """Cerrar diciembre sin presupuesto del año siguiente lo crea clonando
+        la estructura y aplica el ajuste en enero."""
+        pres = _crear_presupuesto(db, cliente.id, 2025, {
+            NombreCategoria.VIVIENDA: {"Alquiler": {12: (200000, 210000)}},
+            NombreCategoria.SERVICIOS: {"Internet": {12: (30000, 30000)}},
+        })
+        rubro = pres.categorias[0].rubros[0]
+        r = client.post(
+            f"/cierre/{cliente.id}/aplicar",
+            headers=asesor_headers,
+            json={"anio": 2025, "mes": 12,
+                  "ajustes": [{"rubro_id": rubro.id, "nuevo_valor": 215000}]},
+        )
+        assert r.status_code == 200
+        data = r.json()
+        assert data["presupuesto_creado"] is True
+        assert (data["anio_destino"], data["mes_destino"]) == (2026, 1)
+
+        pres_2026 = db.query(Presupuesto).filter(
+            Presupuesto.cliente_id == cliente.id, Presupuesto.anio == 2026
+        ).first()
+        assert pres_2026 is not None
+        # Clonó las 2 categorías con sus rubros
+        assert len(pres_2026.categorias) == 2
+        # Y aplicó el valor en enero del rubro equivalente
+        alquiler_2026 = pres_2026.categorias[0].rubros[0]
+        assert alquiler_2026.nombre == "Alquiler"
+        valor = db.query(ValorMensual).filter(
+            ValorMensual.rubro_id == alquiler_2026.id, ValorMensual.mes == 1
+        ).first()
+        assert valor is not None and float(valor.presupuestado) == 215000

@@ -6,9 +6,10 @@ from app.models.ahorro import BolsilloAhorro, MovimientoAhorro
 from app.models.prestamo import Prestamo
 from app.models.meta import Meta
 from app.models.configuracion import Configuracion
+from app.models.cierre import CierreMes
 
 __all__ = [
     "Usuario", "Cliente", "Diagnostico", "Recomendacion",
     "Presupuesto", "CategoriaPresupuesto", "RubroPresupuesto", "ValorMensual",
-    "BolsilloAhorro", "MovimientoAhorro", "Prestamo", "Meta", "Configuracion",
+    "BolsilloAhorro", "MovimientoAhorro", "Prestamo", "Meta", "Configuracion", "CierreMes",
 ]

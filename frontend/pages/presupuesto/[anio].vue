@@ -125,10 +125,13 @@
               mesSeleccionado === mes.mes ? 'ring-2 ring-primary-400' : ''
             ]"
             :aria-pressed="mesSeleccionado === mes.mes"
-            :aria-label="`${MESES_CORTOS[mes.mes - 1]}: ${mes.estado === 'SUPERAVIT' ? 'Superávit' : mes.estado === 'DEFICIT' ? 'Déficit' : 'Equilibrio'}`"
+            :aria-label="`${MESES_CORTOS[mes.mes - 1]}: ${mes.estado === 'SUPERAVIT' ? 'Superávit' : mes.estado === 'DEFICIT' ? 'Déficit' : 'Equilibrio'}${mesesCerrados.has(mes.mes) ? ' (cerrado)' : ''}`"
             @click="mesSeleccionado = mesSeleccionado === mes.mes ? null : mes.mes"
           >
-            <span class="text-xs text-gray-500 dark:text-gray-400" aria-hidden="true">{{ MESES_CORTOS[mes.mes - 1] }}</span>
+            <span class="text-xs text-gray-500 dark:text-gray-400 flex items-center gap-0.5" aria-hidden="true">
+              {{ MESES_CORTOS[mes.mes - 1] }}
+              <UIcon v-if="mesesCerrados.has(mes.mes)" name="i-heroicons-lock-closed" class="w-3 h-3 text-violet-500" />
+            </span>
             <EstadoBadge :estado="mes.estado" class="mt-1" aria-hidden="true" />
           </button>
         </div>
@@ -443,7 +446,10 @@
       :anio="anio"
       :mes="mesSeleccionado ?? mesActual"
       :moneda="presupuesto.moneda"
+      :categorias="presupuesto.categorias"
+      :bolsillos="bolsillos"
       @aplicado="onCierreAplicado"
+      @deposito="onMovimientoAhorroCreado"
     />
   </div>
 </template>
@@ -483,6 +489,17 @@ const modalEdicionAbierto = ref(false)
 const modalCierreAbierto = ref(false)
 const movimientoEditando = ref<MovimientoPresupuesto | null>(null)
 const mesSeleccionado = ref<number | null>(null)
+
+// Meses de este año que ya tienen un cierre registrado.
+const mesesCerrados = ref(new Set<number>())
+
+async function cargarCierres() {
+  if (!clienteIdActual) return
+  try {
+    const hist = await get<Array<{ anio: number; mes: number }>>(`/cierre/${clienteIdActual}/historial`)
+    mesesCerrados.value = new Set(hist.filter(c => c.anio === anio).map(c => c.mes))
+  } catch { /* sin historial disponible */ }
+}
 
 // Movimientos con paginación y búsqueda
 const movimientosPaginados = ref<MovimientosPaginados | null>(null)
@@ -657,8 +674,8 @@ async function onMovimientoCreado(_mov: MovimientoPresupuesto & { categoria_id: 
 
 async function onCierreAplicado(_aplicados: number) {
   // Los ajustes modifican el presupuestado del mes siguiente (posiblemente del
-  // mismo año en curso): refrescar para reflejarlos en la tabla.
-  await refrescarEjecutado()
+  // mismo año en curso): refrescar para reflejarlos en la tabla y el candado.
+  await Promise.all([refrescarEjecutado(), cargarCierres()])
 }
 
 async function onMovimientoAhorroCreado(_mov: MovimientoPresupuesto) {
@@ -771,7 +788,7 @@ async function cargar(cid: number) {
     recurrenciasCustom.value = recs
     if (p.categorias.length > 0) abiertos.value.add(p.categorias[0].id)
     clienteIdActual = cid
-    await Promise.all([cargarMovimientos(), cargarBolsillos()])
+    await Promise.all([cargarMovimientos(), cargarBolsillos(), cargarCierres()])
   } catch (e: unknown) {
     error.value = e instanceof Error ? e.message : 'Error al cargar presupuesto'
   } finally {

@@ -16,7 +16,47 @@
 
       <UAlert v-else-if="error" color="red" :description="error" />
 
+      <!-- ── Paso 2: destinar superávit a un ahorro ─────────────────────────── -->
+      <div v-else-if="paso === 'superavit' && data" class="space-y-5">
+        <div class="rounded-lg p-4 bg-green-50 dark:bg-green-900/20 text-center">
+          <UIcon name="i-heroicons-check-circle" class="w-8 h-8 text-green-500 mx-auto" aria-hidden="true" />
+          <p class="text-sm text-gray-600 dark:text-gray-300 mt-1">Mes cerrado con</p>
+          <p class="text-xl font-bold text-green-600 dark:text-green-400">Superávit de {{ fmt(data.resumen.monto) }}</p>
+          <p class="text-xs text-gray-500 dark:text-gray-400 mt-2">
+            ¿Quieres apartar el sobrante (o parte de él) a un ahorro antes de terminar?
+          </p>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <UFormGroup label="Bolsillo de ahorro">
+            <USelect v-model="deposito.bolsillo_id" :options="opcionesBolsillos" value-attribute="value" option-attribute="label" placeholder="Seleccionar..." />
+          </UFormGroup>
+          <UFormGroup label="Rubro (Ahorros / Provisiones)">
+            <USelect v-model="deposito.rubro_id" :options="opcionesRubrosAhorro" value-attribute="value" option-attribute="label" placeholder="Seleccionar..." />
+          </UFormGroup>
+          <UFormGroup label="Monto a apartar">
+            <UInput v-model="deposito.monto" type="number">
+              <template #leading><span class="text-gray-400 text-sm">{{ moneda === 'CRC' ? '₡' : '$' }}</span></template>
+            </UInput>
+          </UFormGroup>
+          <UFormGroup label="Fecha">
+            <UInput v-model="deposito.fecha" type="date" />
+          </UFormGroup>
+        </div>
+        <p v-if="monedaDistinta" class="text-xs text-gray-400">
+          El bolsillo está en {{ bolsilloMoneda }}; se convertirá con el tipo de cambio actual ({{ tc ?? '—' }}).
+        </p>
+      </div>
+
+      <!-- ── Paso 1: análisis del cierre ────────────────────────────────────── -->
       <div v-else-if="data" class="space-y-5">
+        <UAlert
+          v-if="data.cerrado_en"
+          color="blue"
+          icon="i-heroicons-information-circle"
+          :description="`Este mes ya fue cerrado el ${fechaCerrado}. Volver a aplicarlo reemplaza el cierre anterior.`"
+        />
+
         <!-- Resultado del mes -->
         <div
           class="rounded-lg p-4 flex items-center justify-between"
@@ -79,6 +119,9 @@
           <p class="text-xs text-gray-400 mb-2">
             Valor sugerido por la predicción. Puedes editar el monto o rechazar el ajuste (se mantiene el actual).
           </p>
+          <p v-if="esDiciembreSinPresupuesto" class="text-xs text-violet-500 mb-2">
+            Aún no existe el presupuesto {{ data.anio_siguiente }}: se creará automáticamente con la misma estructura al aplicar.
+          </p>
           <div class="overflow-x-auto max-h-[40vh] overflow-y-auto">
             <table class="w-full text-xs">
               <thead class="sticky top-0 bg-white dark:bg-gray-900">
@@ -125,18 +168,32 @@
       </div>
 
       <template #footer>
-        <div class="flex items-center justify-between gap-2">
+        <!-- Footer paso 2 -->
+        <div v-if="paso === 'superavit'" class="flex justify-end gap-2">
+          <UButton color="gray" variant="outline" @click="terminar">Omitir</UButton>
+          <UButton
+            color="green"
+            icon="i-heroicons-arrow-down-on-square-stack"
+            :disabled="!puedeDepositar"
+            :loading="depositando"
+            @click="depositarSobrante"
+          >
+            Apartar a ahorro
+          </UButton>
+        </div>
+        <!-- Footer paso 1 -->
+        <div v-else class="flex items-center justify-between gap-2">
           <span class="text-xs text-gray-400">{{ nAceptados }} ajuste{{ nAceptados === 1 ? '' : 's' }} seleccionado{{ nAceptados === 1 ? '' : 's' }}</span>
           <div class="flex gap-2">
             <UButton color="gray" variant="outline" @click="abierto = false">Cancelar</UButton>
             <UButton
               color="primary"
               icon="i-heroicons-check"
-              :disabled="!data || nAceptados === 0"
+              :disabled="!data"
               :loading="aplicando"
               @click="aplicar"
             >
-              Aplicar al mes siguiente
+              {{ nAceptados > 0 ? 'Cerrar y aplicar ajustes' : 'Cerrar sin ajustes' }}
             </UButton>
           </div>
         </div>
@@ -146,7 +203,7 @@
 </template>
 
 <script setup lang="ts">
-import type { Moneda } from '~/types/api'
+import type { Bolsillo, Categoria, Moneda, MovimientoPresupuesto } from '~/types/api'
 
 interface Ajuste {
   rubro_id: number
@@ -169,6 +226,7 @@ interface CierreData {
   anio_siguiente: number
   mes_siguiente: number
   moneda: Moneda
+  cerrado_en: string | null
   resumen: {
     estado: 'SUPERAVIT' | 'DEFICIT' | 'EQUILIBRIO'
     saldo: number
@@ -178,6 +236,16 @@ interface CierreData {
     total_gastos: number
   }
   ajustes: Ajuste[]
+}
+
+interface AplicarResponse {
+  ok: boolean
+  aplicados: number
+  anio_destino: number
+  mes_destino: number
+  presupuesto_creado: boolean
+  estado: string
+  saldo: number
 }
 
 interface Fila extends Ajuste {
@@ -190,13 +258,21 @@ const props = defineProps<{
   anio: number
   mes: number
   moneda: Moneda
+  // Opcionales: si están presentes, tras un cierre con superávit se ofrece
+  // apartar el sobrante a un bolsillo (paso 2).
+  categorias?: Categoria[]
+  bolsillos?: Bolsillo[]
 }>()
 
-const emit = defineEmits<{ aplicado: [aplicados: number] }>()
+const emit = defineEmits<{
+  aplicado: [aplicados: number]
+  deposito: [mov: MovimientoPresupuesto]
+}>()
 
 const abierto = defineModel<boolean>({ default: false })
 const { get, post } = useApi()
 const { formatMoneda } = useCurrency()
+const { fetchTc, tc } = useTipoCambio()
 const toast = useToast()
 const MESES = useMeses().MESES_COMPLETOS
 
@@ -205,6 +281,44 @@ const error = ref<string | null>(null)
 const data = ref<CierreData | null>(null)
 const filas = ref<Fila[]>([])
 const aplicando = ref(false)
+const paso = ref<'analisis' | 'superavit'>('analisis')
+
+// ── Paso 2: depósito del sobrante ─────────────────────────────────────────────
+
+const depositando = ref(false)
+const deposito = reactive({
+  bolsillo_id: undefined as number | undefined,
+  rubro_id: undefined as number | undefined,
+  monto: '',
+  fecha: '',
+})
+
+const opcionesBolsillos = computed(() =>
+  (props.bolsillos ?? []).map(b => ({ value: b.id, label: `${b.nombre} (${b.moneda})` }))
+)
+
+const opcionesRubrosAhorro = computed(() =>
+  (props.categorias ?? [])
+    .filter(c => c.nombre === 'AHORROS_PROVISIONES')
+    .flatMap(c => c.rubros.map(r => ({ value: r.id, label: r.nombre })))
+)
+
+const bolsilloMoneda = computed<Moneda>(() =>
+  (props.bolsillos ?? []).find(b => b.id === Number(deposito.bolsillo_id))?.moneda ?? props.moneda
+)
+const monedaDistinta = computed(() => bolsilloMoneda.value !== props.moneda)
+
+const puedeDepositar = computed(() =>
+  deposito.bolsillo_id != null && deposito.rubro_id != null &&
+  Number(deposito.monto) > 0 && deposito.fecha !== '' &&
+  (!monedaDistinta.value || (tc.value ?? 0) > 0)
+)
+
+const ofreceDeposito = computed(() =>
+  opcionesBolsillos.value.length > 0 && opcionesRubrosAhorro.value.length > 0
+)
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
 
 function fmt(v: number): string {
   return formatMoneda(v, data.value?.moneda ?? props.moneda)
@@ -214,6 +328,14 @@ const estadoLabel = computed(() => {
   const e = data.value?.resumen.estado
   return e === 'SUPERAVIT' ? 'Superávit de' : e === 'DEFICIT' ? 'Déficit de' : 'Equilibrio'
 })
+
+const fechaCerrado = computed(() =>
+  data.value?.cerrado_en ? new Date(data.value.cerrado_en).toLocaleDateString('es-CR') : ''
+)
+
+const esDiciembreSinPresupuesto = computed(() =>
+  data.value != null && data.value.anio_siguiente > data.value.anio
+)
 
 const sobregirados = computed(() => (data.value?.ajustes ?? []).filter(a => a.sobregiro))
 const nAceptados = computed(() => filas.value.filter(f => f.aceptado).length)
@@ -228,10 +350,13 @@ function marcarTodos(v: boolean) {
   filas.value.forEach(f => { f.aceptado = v })
 }
 
+// ── Acciones ──────────────────────────────────────────────────────────────────
+
 async function cargar() {
   loading.value = true
   error.value = null
   data.value = null
+  paso.value = 'analisis'
   try {
     const res = await get<CierreData>(`/cierre/${props.clienteId}?anio=${props.anio}&mes=${props.mes}`)
     data.value = res
@@ -248,28 +373,36 @@ async function aplicar() {
   const ajustes = filas.value
     .filter(f => f.aceptado)
     .map(f => ({ rubro_id: f.rubro_id, nuevo_valor: Number(f.valor) }))
-  if (!ajustes.length) return
   aplicando.value = true
   try {
-    const res = await post<{ ok: boolean; aplicados: number }>(
-      `/cierre/${props.clienteId}/aplicar`,
-      {
-        anio_destino: data.value.anio_siguiente,
-        mes_destino: data.value.mes_siguiente,
-        ajustes,
-      }
-    )
+    const res = await post<AplicarResponse>(`/cierre/${props.clienteId}/aplicar`, {
+      anio: props.anio,
+      mes: props.mes,
+      ajustes,
+    })
     toast.add({
-      title: `${res.aplicados} ajuste${res.aplicados === 1 ? '' : 's'} aplicado${res.aplicados === 1 ? '' : 's'}`,
-      description: `Presupuesto de ${MESES[data.value.mes_siguiente - 1]} ${data.value.anio_siguiente} actualizado.`,
+      title: `Mes cerrado · ${res.aplicados} ajuste${res.aplicados === 1 ? '' : 's'} aplicado${res.aplicados === 1 ? '' : 's'}`,
+      description: res.presupuesto_creado
+        ? `Se creó el presupuesto ${res.anio_destino} con la estructura actual.`
+        : `Presupuesto de ${MESES[res.mes_destino - 1]} ${res.anio_destino} actualizado.`,
       color: 'green',
       icon: 'i-heroicons-check-circle',
     })
     emit('aplicado', res.aplicados)
-    abierto.value = false
+
+    // Superávit + datos para depositar → ofrecer apartar el sobrante.
+    if (data.value.resumen.estado === 'SUPERAVIT' && data.value.resumen.monto > 0 && ofreceDeposito.value) {
+      deposito.monto = String(data.value.resumen.monto)
+      // Último día del mes cerrado.
+      deposito.fecha = new Date(props.anio, props.mes, 0).toISOString().slice(0, 10)
+      fetchTc()
+      paso.value = 'superavit'
+    } else {
+      abierto.value = false
+    }
   } catch (e: unknown) {
     toast.add({
-      title: 'Error al aplicar ajustes',
+      title: 'Error al aplicar el cierre',
       description: e instanceof Error ? e.message : undefined,
       color: 'red',
       icon: 'i-heroicons-exclamation-triangle',
@@ -279,6 +412,50 @@ async function aplicar() {
   }
 }
 
-// Cargar al abrir.
-watch(abierto, (v) => { if (v) cargar() })
+async function depositarSobrante() {
+  if (!puedeDepositar.value) return
+  depositando.value = true
+  try {
+    const mov = await post<MovimientoPresupuesto>('/presupuesto/deposito-ahorro', {
+      rubro_id: Number(deposito.rubro_id),
+      mes: props.mes,
+      monto: Number(deposito.monto),
+      fecha: deposito.fecha,
+      bolsillo_id: Number(deposito.bolsillo_id),
+      descripcion: `Superávit del cierre de ${MESES[props.mes - 1]} ${props.anio}`,
+      tipo_cambio: monedaDistinta.value ? tc.value : null,
+    })
+    toast.add({
+      title: 'Sobrante apartado al ahorro',
+      color: 'green',
+      icon: 'i-heroicons-banknotes',
+    })
+    emit('deposito', mov)
+    abierto.value = false
+  } catch (e: unknown) {
+    toast.add({
+      title: 'Error al apartar el sobrante',
+      description: e instanceof Error ? e.message : undefined,
+      color: 'red',
+      icon: 'i-heroicons-exclamation-triangle',
+    })
+  } finally {
+    depositando.value = false
+  }
+}
+
+function terminar() {
+  abierto.value = false
+}
+
+// Cargar al abrir; limpiar el paso 2 al cerrar.
+watch(abierto, (v) => {
+  if (v) cargar()
+  else {
+    paso.value = 'analisis'
+    deposito.bolsillo_id = undefined
+    deposito.rubro_id = undefined
+    deposito.monto = ''
+  }
+})
 </script>

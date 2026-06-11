@@ -105,7 +105,8 @@ async def forgot_password(request: Request, body: ForgotPasswordRequest, db: Ses
 
 
 @router.post("/reset-password", status_code=status.HTTP_204_NO_CONTENT)
-def reset_password(body: ResetPasswordRequest, db: Session = Depends(get_db)):
+@limiter.limit("5/minute")
+def reset_password(request: Request, body: ResetPasswordRequest, db: Session = Depends(get_db)):
     """Aplica la nueva contraseña usando el token recibido por email."""
     reset_token = db.query(ResetToken).filter(ResetToken.token == body.token).first()
 

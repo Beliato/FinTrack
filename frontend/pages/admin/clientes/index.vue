@@ -9,41 +9,82 @@
       <UIcon name="i-heroicons-arrow-path" class="w-8 h-8 animate-spin text-primary-500" aria-hidden="true" />
     </div>
 
-    <div v-else class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-      <UCard
-        v-for="c in clientes"
-        :key="c.id"
-        class="hover:shadow-md transition-shadow"
-      >
-        <div class="flex items-center gap-3">
-          <UAvatar :alt="c.nombre" size="md" class="shrink-0" />
-          <div class="flex-1 min-w-0">
-            <p class="text-sm font-semibold text-gray-900 dark:text-white truncate">{{ c.nombre }}</p>
-            <p class="text-xs text-gray-500 dark:text-gray-400 truncate">{{ c.email }}</p>
-            <p v-if="c.pais" class="text-xs text-gray-400 dark:text-gray-500">{{ c.pais }}</p>
-          </div>
-          <div class="flex items-center gap-1 shrink-0">
-            <UButton
-              size="xs"
-              variant="ghost"
-              color="gray"
-              icon="i-heroicons-cog-6-tooth"
-              :aria-label="`Gestionar ${c.nombre}`"
-              @click.stop="abrirGestion(c)"
-            />
-            <UButton
-              size="xs"
-              variant="soft"
-              icon="i-heroicons-arrow-right"
-              :aria-label="`Seleccionar ${c.nombre}`"
-              @click.stop="seleccionar(c)"
+    <UCard v-else-if="clientes.length" :ui="{ body: { padding: 'p-0 sm:p-0' } }">
+      <div class="overflow-x-auto">
+        <table class="w-full text-sm">
+          <thead>
+            <tr class="border-b border-gray-200 dark:border-gray-700 text-xs text-gray-500">
+              <th scope="col" class="text-left font-medium px-4 py-3">Cliente</th>
+              <th scope="col" class="text-left font-medium px-3 py-3">Estado de {{ mesLabel }}</th>
+              <th scope="col" class="text-right font-medium px-3 py-3">% ejecución registrada</th>
+              <th scope="col" class="text-left font-medium px-3 py-3">Última actividad</th>
+              <th scope="col" class="text-right font-medium px-4 py-3"><span class="sr-only">Acciones</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              v-for="c in clientes"
+              :key="c.id"
+              class="border-b border-gray-100 dark:border-gray-800 hover:bg-gray-50 dark:hover:bg-gray-800/40 cursor-pointer"
+              @click="seleccionar(c)"
             >
-              Entrar
-            </UButton>
-          </div>
-        </div>
-      </UCard>
-    </div>
+              <td class="px-4 py-3">
+                <div class="flex items-center gap-3">
+                  <UAvatar :alt="c.nombre" size="sm" class="shrink-0" />
+                  <div class="min-w-0">
+                    <p class="font-medium text-gray-900 dark:text-white truncate">{{ c.nombre }}</p>
+                    <p class="text-xs text-gray-500 dark:text-gray-400 truncate">{{ c.email }}</p>
+                  </div>
+                </div>
+              </td>
+              <td class="px-3 py-3">
+                <div class="flex items-center gap-1.5">
+                  <UBadge :color="estadoColor(c.estado_mes)" variant="subtle" size="xs">
+                    {{ estadoLabel(c.estado_mes) }}
+                  </UBadge>
+                  <UTooltip v-if="c.mes_cerrado" text="Mes cerrado">
+                    <UIcon name="i-heroicons-lock-closed" class="w-3.5 h-3.5 text-gray-400" aria-hidden="true" />
+                  </UTooltip>
+                </div>
+                <p v-if="c.saldo != null" class="text-xs text-gray-400 mt-0.5">
+                  Saldo: {{ fmtSaldo(c) }}
+                </p>
+              </td>
+              <td class="px-3 py-3 text-right">
+                <template v-if="c.pct_ejecucion != null">
+                  <span class="font-medium" :class="c.pct_ejecucion >= 80 ? 'text-green-600 dark:text-green-400' : c.pct_ejecucion >= 40 ? 'text-amber-600 dark:text-amber-400' : 'text-red-600 dark:text-red-400'">
+                    {{ c.pct_ejecucion }}%
+                  </span>
+                </template>
+                <span v-else class="text-xs text-gray-400">—</span>
+              </td>
+              <td class="px-3 py-3 text-xs text-gray-500 dark:text-gray-400">
+                {{ c.ultima_actividad ? fechaRelativa(c.ultima_actividad) : 'Sin movimientos' }}
+              </td>
+              <td class="px-4 py-3 text-right whitespace-nowrap">
+                <UButton
+                  size="xs"
+                  variant="ghost"
+                  color="gray"
+                  icon="i-heroicons-cog-6-tooth"
+                  :aria-label="`Gestionar ${c.nombre}`"
+                  @click.stop="abrirGestion(c)"
+                />
+                <UButton
+                  size="xs"
+                  variant="soft"
+                  icon="i-heroicons-arrow-right"
+                  :aria-label="`Seleccionar ${c.nombre}`"
+                  @click.stop="seleccionar(c)"
+                >
+                  Entrar
+                </UButton>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </UCard>
 
     <EmptyState
       v-if="!loading && !clientes.length"
@@ -185,15 +226,48 @@
 </template>
 
 <script setup lang="ts">
-import type { ClienteResumen } from '~/types/api'
+import type { ClienteEstadoMes, ClienteResumen, EstadoMesCliente } from '~/types/api'
 
 const { get, post, patch, put } = useApi()
+const { formatMoneda } = useCurrency()
 const clienteStore = useClienteStore()
 const router = useRouter()
 const toast = useToast()
 
 const loading = ref(true)
-const clientes = ref<ClienteResumen[]>([])
+const clientes = ref<ClienteEstadoMes[]>([])
+const mesLabel = new Date().toLocaleDateString('es-CR', { month: 'long' })
+
+function estadoColor(estado: EstadoMesCliente): 'green' | 'red' | 'blue' | 'gray' {
+  switch (estado) {
+    case 'SUPERAVIT': return 'green'
+    case 'DEFICIT': return 'red'
+    case 'EQUILIBRIO': return 'blue'
+    default: return 'gray'
+  }
+}
+
+function estadoLabel(estado: EstadoMesCliente): string {
+  switch (estado) {
+    case 'SUPERAVIT': return 'Superávit'
+    case 'DEFICIT': return 'Déficit'
+    case 'EQUILIBRIO': return 'Equilibrio'
+    case 'SIN_DATOS': return 'Sin datos'
+    default: return 'Sin presupuesto'
+  }
+}
+
+function fmtSaldo(c: ClienteEstadoMes): string {
+  return formatMoneda(c.saldo ?? 0, (c.moneda ?? 'CRC') as 'CRC' | 'USD')
+}
+
+function fechaRelativa(iso: string): string {
+  const dias = Math.floor((Date.now() - new Date(iso).getTime()) / 86400000)
+  if (dias <= 0) return 'Hoy'
+  if (dias === 1) return 'Ayer'
+  if (dias < 30) return `Hace ${dias} días`
+  return new Date(iso).toLocaleDateString('es-CR')
+}
 const modalNuevo = ref(false)
 const guardando = ref(false)
 const form = reactive({ nombre: '', email: '', password: '', pais: '', celular: '' })
@@ -209,7 +283,7 @@ const formEditar = reactive({ nombre: '', pais: '', celular: '', instagram: '' }
 async function cargar() {
   loading.value = true
   try {
-    clientes.value = await get<ClienteResumen[]>('/clientes')
+    clientes.value = await get<ClienteEstadoMes[]>('/clientes/tablero')
   } finally {
     loading.value = false
   }

@@ -104,7 +104,7 @@ const guardando = ref(false)
 const monedaMov = computed<Moneda>(() => props.movimiento?.moneda ?? props.moneda)
 
 const FRECUENCIAS_ESTANDAR = [
-  { value: null,          label: 'Sin recurrencia' },
+  { value: undefined,     label: 'Sin recurrencia' },
   { value: 'QUINCENAL',   label: 'Quincenal' },
   { value: 'BISEMANAL',   label: 'Bisemanal' },
   { value: 'MENSUAL',     label: 'Mensual' },
@@ -129,7 +129,9 @@ const form = reactive({
   monto: '',
   descripcion: '',
   fecha: '',
-  frecuencia_recurrencia: null as string | null,
+  // undefined (no null) porque USelect de Nuxt UI no acepta null como valor;
+  // al guardar se convierte a null para la API.
+  frecuencia_recurrencia: undefined as string | undefined,
 })
 
 // Rellenar el form cuando cambia el movimiento seleccionado
@@ -139,7 +141,7 @@ watch(() => props.movimiento, (mov) => {
     form.monto = String(mov.monto)
     form.descripcion = mov.descripcion ?? ''
     form.fecha = mov.fecha
-    form.frecuencia_recurrencia = mov.frecuencia_recurrencia ?? null
+    form.frecuencia_recurrencia = mov.frecuencia_recurrencia ?? undefined
   }
 }, { immediate: true })
 

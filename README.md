@@ -1,5 +1,7 @@
 # FinTrack
 
+![CI](https://github.com/Beliato/FinTrack/actions/workflows/ci.yml/badge.svg)
+
 Plataforma de gestión financiera personal orientada a asesores financieros y sus clientes. Soporta múltiples clientes, doble moneda (CRC / USD), análisis con IA y reportes en PDF.
 
 **Stack:** Nuxt 3 · FastAPI · PostgreSQL · SQLAlchemy · Alembic · Chart.js · DeepSeek AI
@@ -10,8 +12,8 @@ Plataforma de gestión financiera personal orientada a asesores financieros y su
 
 ### Requisitos previos
 
-- Python 3.12+
-- Node.js 20+
+- Python 3.13+
+- Node.js 22+
 - Docker (para PostgreSQL)
 
 ### 1. Base de datos
@@ -71,19 +73,21 @@ FinTrack/
 │   ├── components/            # Componentes Vue reutilizables
 │   ├── composables/           # Lógica reutilizable (useApi, useCurrency, etc.)
 │   ├── stores/                # Estado global Pinia (auth, cliente)
-│   └── types/api.ts           # Tipos TypeScript sincronizados con el backend
+│   ├── types/api.ts           # Tipos TypeScript sincronizados con el backend
+│   └── tests/                 # Suite vitest
 │
-├── backend/                   # FastAPI (Python 3.12)
+├── backend/                   # FastAPI (Python 3.13)
 │   ├── app/
 │   │   ├── routers/           # Endpoints por módulo
 │   │   ├── models/            # ORM SQLAlchemy
 │   │   ├── schemas/           # Pydantic (validación y serialización)
-│   │   ├── services/          # Lógica de negocio (presupuesto, IA, Excel)
+│   │   ├── services/          # Lógica de negocio (presupuesto, predicción, cierre, IA, Excel)
 │   │   └── core/              # Config, JWT, base de datos, dependencias
 │   ├── alembic/               # Migraciones
 │   ├── scripts/               # Seed de datos de prueba
-│   └── tests/                 # Suite pytest (151 tests, 82% coverage)
+│   └── tests/                 # Suite pytest
 │
+├── .github/workflows/ci.yml   # CI: pytest + typecheck + vitest
 └── docker-compose.yml         # PostgreSQL
 ```
 
@@ -93,10 +97,12 @@ FinTrack/
 
 ### Autenticación y roles
 
-- Roles **ASESOR** y **CLIENTE** con permisos separados
+- Roles **ASESOR**, **CLIENTE** e **INDEPENDIENTE** (usuario autogestionado, sin asesor) con permisos separados
+- Registro de usuarios independientes y recuperación de contraseña por email (forgot/reset password con tokens de un solo uso)
 - JWT en cookie `ft_token` (24 h de vigencia)
-- Middleware Nuxt protege todas las rutas excepto `/login`
-- Perfil editable: nombre, email, contraseña, moneda preferida
+- Rate limiting en todos los endpoints de autenticación
+- Middleware Nuxt protege todas las rutas excepto las públicas
+- Perfil editable: nombre, email, contraseña, moneda preferida, recurrencias personalizadas
 
 ### Dashboard
 
@@ -116,7 +122,10 @@ FinTrack/
   - 🟡 Amarillo: >115% hasta 125%
   - 🔴 Rojo: >125%
 - Registro de movimientos/transacciones por mes con tipos GASTO / INGRESO
-- **Movimientos recurrentes**: marcar un movimiento y reaplicarlo al mes siguiente con un clic
+- **Multimoneda por movimiento**: cada movimiento puede registrarse en CRC o USD con su tipo de cambio; el ejecutado se calcula convirtiendo por fila
+- **Movimientos recurrentes**: frecuencias estándar (quincenal, mensual, etc.) o personalizadas, reaplicables al mes siguiente con un clic
+- **Depositar a / pagar desde un ahorro** directamente desde el presupuesto (los gastos cubiertos por ahorro no duplican el ejecutado)
+- **Cierre de mes**: indica déficit/superávit del mes, resalta rubros sobregirados y propone el presupuesto del mes siguiente usando la predicción; el usuario acepta, edita o rechaza cada ajuste por partida
 - **Exportación CSV** de movimientos con filtros de mes
 - Crear rubros personalizados dentro de cada categoría
 - Crear desde plantilla (estructura típica costarricense preconfigurada)
@@ -168,6 +177,7 @@ FinTrack/
 | ≥ 12 meses | Holt-Winters Exponential Smoothing | ALTA |
 
 - Indicadores de tendencia por categoría (ALZA / BAJA / ESTABLE) con intervalo de confianza al 95%
+- **Generar nuevo mes**: desde la predicción se abre el flujo de cierre para aplicar los valores proyectados al presupuesto del mes siguiente
 
 ### Situación financiera
 
@@ -182,11 +192,6 @@ FinTrack/
 - Resetear contraseña de cualquier cliente
 - Seleccionar cliente activo para operar en su nombre
 
-### Perfil de usuario
-
-- Cambiar nombre, email y moneda preferida
-- Cambiar contraseña con verificación de la actual
-
 ### Importación Excel
 
 - Endpoint `POST /importar/excel` que parsea un archivo `.xlsx` con el formato de asesoría financiera
@@ -194,99 +199,26 @@ FinTrack/
 
 ---
 
-## API — Endpoints completos
+## API
 
-### Auth
-```
-POST   /auth/login
-GET    /auth/me
-PATCH  /auth/me
-GET    /auth/me/cliente
-```
+La referencia completa y siempre actualizada está en Swagger: http://localhost:8000/docs (requiere `DEBUG=true`).
 
-### Clientes
-```
-GET    /clientes
-POST   /clientes
-GET    /clientes/{id}
-PUT    /clientes/{id}
-PATCH  /clientes/{id}/reset-password
-```
+Resumen por router:
 
-### Presupuesto
-```
-GET    /presupuesto/{cliente_id}/lista
-GET    /presupuesto/{cliente_id}/{anio}
-PUT    /presupuesto/{cliente_id}/{anio}
-POST   /presupuesto/{cliente_id}/{anio}/desde-plantilla
-PATCH  /presupuesto/ejecucion/{rubro_id}/{mes}
-PATCH  /presupuesto/presupuestado/{rubro_id}/{mes}
-POST   /presupuesto/categoria/{cat_id}/rubro
-DELETE /presupuesto/rubro/{rubro_id}
-POST   /presupuesto/movimiento
-GET    /presupuesto/{cliente_id}/{anio}/movimientos
-GET    /presupuesto/{cliente_id}/{anio}/movimientos/csv
-PATCH  /presupuesto/movimiento/{id}
-DELETE /presupuesto/movimiento/{id}
-POST   /presupuesto/{cliente_id}/{anio}/{mes}/aplicar-recurrentes
-GET    /presupuesto/{cliente_id}/{anio}/{mes}/alertas
-GET    /presupuesto/{cliente_id}/{anio}/tendencia
-GET    /presupuesto/{cliente_id}/{anio}/resumen
-```
-
-### Ahorros
-```
-GET    /ahorros/{cliente_id}
-POST   /ahorros/{cliente_id}
-GET    /ahorros/bolsillo/{id}/movimientos
-POST   /ahorros/bolsillo/{id}/movimientos
-DELETE /ahorros/movimiento/{id}
-```
-
-### Préstamos
-```
-GET    /prestamos/{cliente_id}
-POST   /prestamos/{cliente_id}
-PUT    /prestamos/{id}
-DELETE /prestamos/{id}
-```
-
-### Metas
-```
-GET    /metas/{cliente_id}
-POST   /metas/{cliente_id}
-PUT    /metas/{id}
-DELETE /metas/{id}
-```
-
-### Diagnóstico y recomendaciones
-```
-GET    /diagnostico/{cliente_id}
-PUT    /diagnostico/{cliente_id}
-GET    /recomendaciones/{cliente_id}
-POST   /recomendaciones/{cliente_id}
-```
-
-### IA
-```
-POST   /ia/{cliente_id}/{anio}/{mes}/analisis-narrativo
-POST   /ia/{cliente_id}/borrador-recomendacion
-```
-
-### Predicción
-```
-GET    /prediccion/{cliente_id}?anio={anio}&mes={mes}
-```
-
-### Configuración
-```
-GET    /configuracion/tipo-cambio
-```
-
-### Importación
-```
-POST   /importar/excel
-```
+| Router | Prefijo | Funcionalidad |
+|---|---|---|
+| auth | `/auth` | Login, registro, forgot/reset password, perfil, recurrencias custom |
+| clientes | `/clientes` | CRUD de clientes del asesor, reset de contraseña |
+| presupuesto | `/presupuesto` | Presupuestos, rubros, ejecución, movimientos, recurrentes, alertas, tendencia, CSV, depósitos/pagos con ahorro |
+| cierre | `/cierre` | Análisis de cierre de mes y aplicación de ajustes al mes siguiente |
+| ahorros | `/ahorros` | Bolsillos y movimientos de ahorro |
+| prestamos | `/prestamos` | CRUD de préstamos |
+| metas | `/metas` | CRUD de metas financieras |
+| diagnostico | `/diagnostico`, `/recomendaciones` | Diagnóstico financiero y recomendaciones |
+| prediccion | `/prediccion` | Forecast por rubro/categoría |
+| ia | `/ia` | Análisis narrativo y borrador de recomendación |
+| configuracion | `/configuracion` | Tipo de cambio CRC/USD |
+| importar | `/importar` | Importación desde Excel |
 
 ---
 
@@ -295,7 +227,9 @@ POST   /importar/excel
 `backend/.env`:
 ```env
 DATABASE_URL=postgresql://fintrack:fintrack123@localhost:5432/fintrack
-JWT_SECRET=cambiar-en-produccion
+# Generar con: python -c "import secrets; print(secrets.token_hex(32))"
+# En producción (DEBUG=false) se exige un valor no trivial de 32+ caracteres.
+JWT_SECRET=<token-de-64-hex-generado>
 JWT_ALGORITHM=HS256
 JWT_EXPIRE_MINUTES=1440
 CORS_ORIGINS=http://localhost:3000
@@ -312,12 +246,36 @@ NUXT_PUBLIC_API_BASE=http://localhost:8000
 
 ## Tests
 
+### Backend (pytest)
+
+Los tests usan una base de datos dedicada `fintrack_test` (crearla una sola vez):
+
 ```bash
+docker exec fintrack_db psql -U fintrack -c "CREATE DATABASE fintrack_test"
+
 cd backend
 python -m pytest tests/ -v
 python -m pytest tests/ --cov=app --cov-report=term-missing
 ```
 
-**151 tests · 82% coverage · 0 fallos**
+Aislamiento por transacción (SAVEPOINT) — sin truncar tablas entre tests.
 
-Aislamiento por transacción — sin truncar tablas entre tests.
+### Frontend (vitest + typecheck)
+
+```bash
+cd frontend
+npm test                # suite vitest
+npm run typecheck       # nuxi typecheck (vue-tsc), debe quedar en 0 errores
+```
+
+### CI
+
+Cada PR y push a `main` ejecuta automáticamente pytest (contra Postgres 16), typecheck y vitest vía GitHub Actions ([ci.yml](.github/workflows/ci.yml)).
+
+---
+
+## Convenciones
+
+- **Commits**: [Conventional Commits](https://www.conventionalcommits.org/) — `feat:`, `fix:`, `chore:`, `refactor:`, `test:`, `docs:`, `ci:`, `perf:`; scope opcional (`fix(auth): ...`) y `!` para breaking changes.
+- **Ramas**: trabajar en `feature/<nombre>` o `fix/<nombre>` y abrir PR hacia `main`.
+- **Calidad**: la suite de pytest y el typecheck del frontend deben quedar en verde antes de mergear (el CI lo verifica).

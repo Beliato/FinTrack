@@ -82,6 +82,34 @@
           </div>
         </div>
 
+        <!-- Análisis IA del cierre -->
+        <div>
+          <div class="flex items-center justify-between">
+            <h4 class="text-sm font-semibold text-gray-700 dark:text-gray-300 flex items-center gap-1">
+              <UIcon name="i-heroicons-sparkles" class="w-4 h-4 text-violet-500" aria-hidden="true" />
+              Análisis IA
+            </h4>
+            <UButton
+              v-if="!analisisIa"
+              size="2xs"
+              variant="soft"
+              color="violet"
+              icon="i-heroicons-sparkles"
+              :loading="generandoAnalisis"
+              @click="generarAnalisis"
+            >
+              Generar análisis
+            </UButton>
+          </div>
+          <p v-if="errorAnalisis" class="text-xs text-red-500 mt-2">{{ errorAnalisis }}</p>
+          <p
+            v-else-if="analisisIa"
+            class="text-xs text-gray-600 dark:text-gray-300 mt-2 p-3 rounded-lg bg-violet-50 dark:bg-violet-900/20 whitespace-pre-line"
+          >
+            {{ analisisIa }}
+          </p>
+        </div>
+
         <!-- Rubros sobregirados -->
         <div v-if="sobregirados.length">
           <h4 class="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2 flex items-center gap-1">
@@ -283,6 +311,28 @@ const filas = ref<Fila[]>([])
 const aplicando = ref(false)
 const paso = ref<'analisis' | 'superavit'>('analisis')
 
+// ── Análisis IA del cierre ────────────────────────────────────────────────────
+
+const analisisIa = ref<string | null>(null)
+const generandoAnalisis = ref(false)
+const errorAnalisis = ref<string | null>(null)
+
+async function generarAnalisis() {
+  generandoAnalisis.value = true
+  errorAnalisis.value = null
+  try {
+    const res = await post<{ analisis: string }>(
+      `/ia/${props.clienteId}/${props.anio}/${props.mes}/analisis-cierre`,
+      {}
+    )
+    analisisIa.value = res.analisis
+  } catch (e: unknown) {
+    errorAnalisis.value = e instanceof Error ? e.message : 'Error al generar el análisis'
+  } finally {
+    generandoAnalisis.value = false
+  }
+}
+
 // ── Paso 2: depósito del sobrante ─────────────────────────────────────────────
 
 const depositando = ref(false)
@@ -456,6 +506,8 @@ watch(abierto, (v) => {
     deposito.bolsillo_id = undefined
     deposito.rubro_id = undefined
     deposito.monto = ''
+    analisisIa.value = null
+    errorAnalisis.value = null
   }
 })
 </script>

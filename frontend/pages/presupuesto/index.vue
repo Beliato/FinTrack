@@ -18,12 +18,14 @@
       description="Selecciona un cliente primero."
     />
 
-    <UAlert
+    <EmptyState
       v-else-if="!presupuestos.length"
-      color="blue"
-      icon="i-heroicons-information-circle"
-      title="Sin presupuesto"
-      description="Este cliente no tiene ningún presupuesto creado aún. Usa el botón Nuevo año para crear el primero."
+      icon="i-heroicons-rocket-launch"
+      title="Crea tu primer presupuesto"
+      description="Te guiamos en 3 pasos: tus ingresos, tus gastos fijos y listo. También puedes crearlo manualmente con el botón Nuevo año."
+      action="Comenzar (3 pasos)"
+      action-icon="i-heroicons-sparkles"
+      @action="navigateTo('/onboarding')"
     />
 
     <div v-else class="flex flex-wrap gap-4">

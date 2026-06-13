@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.deps import check_acceso_cliente, get_current_user, require_asesor
 from app.models.ahorro import BolsilloAhorro, MovimientoAhorro
+from app.models.cierre import CierreMes
 from app.models.cliente import Cliente
 from app.models.diagnostico import Diagnostico
 from app.models.meta import Meta
@@ -18,7 +19,10 @@ from app.models.prestamo import Prestamo
 from app.models.presupuesto import CategoriaPresupuesto, NombreCategoria, Presupuesto
 from app.models.usuario import Usuario
 from app.schemas.presupuesto import ResumenMensual
-from app.services.llm_service import generar_analisis_narrativo, generar_borrador_recomendacion
+from app.services.cierre_service import analizar_cierre
+from app.services.llm_service import (
+    generar_analisis_cierre, generar_analisis_narrativo, generar_borrador_recomendacion,
+)
 from app.services.presupuesto_service import (
     CATEGORIAS_AHORRO, CATEGORIAS_INGRESO, calcular_resumen_anual, calcular_resumen_mes,
 )
@@ -162,6 +166,89 @@ def _contexto_narrativo(presupuesto: Presupuesto, mes: int) -> dict:
     }
 
 
+def _mes_anterior(anio: int, mes: int) -> tuple[int, int]:
+    if mes <= 1:
+        return anio - 1, 12
+    return anio, mes - 1
+
+
+def _racha_cierres(cliente_id: int, anio: int, mes: int, estado: str, db: Session) -> int:
+    """Cantidad de meses consecutivos (hacia atrás, incluyendo el actual) cerrados
+    con el mismo estado. Usa el historial de cierres registrados."""
+    racha = 1
+    a, m = _mes_anterior(anio, mes)
+    while True:
+        cierre = (
+            db.query(CierreMes)
+            .filter(CierreMes.cliente_id == cliente_id, CierreMes.anio == a, CierreMes.mes == m)
+            .first()
+        )
+        if cierre is None or cierre.estado != estado:
+            break
+        racha += 1
+        a, m = _mes_anterior(a, m)
+    return racha
+
+
+def _contexto_cierre(cliente_id: int, anio: int, mes: int, db: Session) -> dict:
+    """Construye el contexto del cierre de mes para la narrativa IA."""
+    presupuestos = (
+        db.query(Presupuesto)
+        .filter(Presupuesto.cliente_id == cliente_id)
+        .order_by(Presupuesto.anio)
+        .all()
+    )
+    if not presupuestos:
+        raise HTTPException(status_code=404, detail="No hay presupuestos registrados para este cliente")
+
+    try:
+        analisis = analizar_cierre(presupuestos, anio, mes)
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+
+    resumen = analisis["resumen"]
+    sobregirados = sorted(
+        (a for a in analisis["ajustes"] if a["sobregiro"]),
+        key=lambda a: a["exceso"], reverse=True,
+    )[:5]
+
+    ctx: dict = {
+        "mes": MESES_ES[mes],
+        "anio": anio,
+        "moneda": analisis["moneda"],
+        "estado": resumen["estado"],
+        "monto": resumen["monto"],
+        "total_ingresos": resumen["total_ingresos"],
+        "total_ahorros": resumen["total_ahorros"],
+        "total_gastos": resumen["total_gastos"],
+        "rubros_sobregirados": [
+            {
+                "rubro": a["rubro_nombre"],
+                "categoria": a["categoria_display"],
+                "presupuestado": a["presupuestado_actual"],
+                "ejecutado": a["ejecutado_actual"],
+                "exceso": a["exceso"],
+            }
+            for a in sobregirados
+        ],
+    }
+
+    racha = _racha_cierres(cliente_id, anio, mes, resumen["estado"], db)
+    if racha > 1:
+        ctx["racha_meses_mismo_resultado"] = racha
+
+    # Si el mes ya fue cerrado, incluir cuántos ajustes se aplicaron al siguiente.
+    cierre = (
+        db.query(CierreMes)
+        .filter(CierreMes.cliente_id == cliente_id, CierreMes.anio == anio, CierreMes.mes == mes)
+        .first()
+    )
+    if cierre is not None:
+        ctx["ajustes_aplicados_mes_siguiente"] = len(cierre.ajustes or [])
+
+    return ctx
+
+
 # ── Endpoints ──────────────────────────────────────────────────────────────────
 
 @router.post("/{cliente_id}/borrador-recomendacion")
@@ -203,6 +290,28 @@ def analisis_narrativo(
     try:
         contexto = _contexto_narrativo(presupuesto, mes)
         texto = generar_analisis_narrativo(contexto)
+        return {"analisis": texto, "mes": mes, "anio": anio}
+    except ValueError as e:
+        raise HTTPException(status_code=503, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"Error al comunicarse con el modelo de IA: {e}")
+
+
+@router.post("/{cliente_id}/{anio}/{mes}/analisis-cierre")
+def analisis_cierre(
+    cliente_id: int,
+    anio: int,
+    mes: int = Path(ge=1, le=12),
+    current_user: Usuario = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Genera una narrativa IA del cierre de mes (déficit/superávit, rubros
+    sobregirados, rachas y ajustes aplicados). Accesible para asesor y cliente."""
+    check_acceso_cliente(cliente_id, current_user, db)
+
+    contexto = _contexto_cierre(cliente_id, anio, mes, db)
+    try:
+        texto = generar_analisis_cierre(contexto)
         return {"analisis": texto, "mes": mes, "anio": anio}
     except ValueError as e:
         raise HTTPException(status_code=503, detail=str(e))

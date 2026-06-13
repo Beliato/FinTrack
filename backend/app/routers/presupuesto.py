@@ -5,6 +5,7 @@ from datetime import date
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query
 from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -257,6 +258,90 @@ def crear_desde_plantilla(
         db.flush()
         for orden_rub, nombre_rub in enumerate(rubros):
             db.add(RubroPresupuesto(categoria_id=cat.id, nombre=nombre_rub, orden=orden_rub))
+
+    db.commit()
+    db.refresh(presupuesto)
+    return presupuesto
+
+
+class RubroOnboarding(BaseModel):
+    categoria: NombreCategoria
+    nombre: str = Field(min_length=1, max_length=255)
+    monto: float = Field(ge=0)
+
+
+class OnboardingBody(BaseModel):
+    """Wizard del primer mes: crea el presupuesto desde la plantilla y carga
+    los montos de ingresos y gastos fijos desde el mes de inicio hasta diciembre."""
+    moneda: Moneda = Moneda.CRC
+    mes_inicio: int = Field(ge=1, le=12)
+    ingresos: list[RubroOnboarding]
+    gastos_fijos: list[RubroOnboarding]
+
+
+@router.post("/{cliente_id}/{anio}/onboarding", response_model=PresupuestoOut, status_code=201)
+def crear_desde_onboarding(
+    cliente_id: int,
+    anio: int,
+    body: OnboardingBody,
+    current_user: Usuario = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Crea el primer presupuesto a partir del wizard de onboarding: plantilla
+    completa + montos presupuestados de ingresos y gastos fijos, replicados
+    de `mes_inicio` a diciembre."""
+    check_acceso_cliente(cliente_id, current_user, db)
+
+    existente = db.query(Presupuesto).filter(
+        Presupuesto.cliente_id == cliente_id,
+        Presupuesto.anio == anio,
+    ).first()
+    if existente:
+        raise HTTPException(status_code=409, detail=f"Ya existe un presupuesto para {anio}")
+
+    presupuesto = Presupuesto(cliente_id=cliente_id, anio=anio, moneda=body.moneda)
+    db.add(presupuesto)
+    db.flush()
+
+    # Crear la plantilla completa, indexando rubros por (categoría, nombre).
+    rubros_idx: dict[tuple[NombreCategoria, str], RubroPresupuesto] = {}
+    categorias_idx: dict[NombreCategoria, CategoriaPresupuesto] = {}
+    for orden_cat, (nombre_cat, rubros) in enumerate(PLANTILLA_PRESUPUESTO):
+        cat = CategoriaPresupuesto(
+            presupuesto_id=presupuesto.id, nombre=nombre_cat, orden=orden_cat
+        )
+        db.add(cat)
+        db.flush()
+        categorias_idx[nombre_cat] = cat
+        for orden_rub, nombre_rub in enumerate(rubros):
+            rub = RubroPresupuesto(categoria_id=cat.id, nombre=nombre_rub, orden=orden_rub)
+            db.add(rub)
+            rubros_idx[(nombre_cat, nombre_rub)] = rub
+    db.flush()
+
+    # Cargar montos: rubros de la plantilla se reutilizan; nombres nuevos se
+    # crean dentro de su categoría.
+    montos: dict[tuple[NombreCategoria, str], float] = {}
+    entradas = [(NombreCategoria.INGRESOS, e) for e in body.ingresos] + [
+        (e.categoria, e) for e in body.gastos_fijos
+    ]
+    for categoria_nombre, entrada in entradas:
+        if entrada.monto <= 0:
+            continue
+        clave = (categoria_nombre, entrada.nombre.strip())
+        montos[clave] = montos.get(clave, 0.0) + entrada.monto
+
+    for (categoria_nombre, nombre_rubro), monto in montos.items():
+        rubro = rubros_idx.get((categoria_nombre, nombre_rubro))
+        if rubro is None:
+            cat = categorias_idx[categoria_nombre]
+            orden = len([k for k in rubros_idx if k[0] == categoria_nombre])
+            rubro = RubroPresupuesto(categoria_id=cat.id, nombre=nombre_rubro, orden=orden)
+            db.add(rubro)
+            db.flush()
+            rubros_idx[(categoria_nombre, nombre_rubro)] = rubro
+        for mes in range(body.mes_inicio, 13):
+            db.add(ValorMensual(rubro_id=rubro.id, mes=mes, presupuestado=monto))
 
     db.commit()
     db.refresh(presupuesto)

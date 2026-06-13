@@ -177,3 +177,85 @@ class TestActualizarCliente:
         headers = {"Authorization": f"Bearer {token}"}
         r = client.put(f"/clientes/{victima.id}", json={"pais": "US"}, headers=headers)
         assert r.status_code == 403
+
+
+# ── Tablero multi-cliente ─────────────────────────────────────────────────────
+
+from datetime import date, datetime
+
+from app.models.cierre import CierreMes
+from app.models.presupuesto import (
+    CategoriaPresupuesto, MovimientoPresupuesto, NombreCategoria, Presupuesto,
+    RubroPresupuesto, ValorMensual,
+)
+from app.models.usuario import Moneda
+
+
+def _presupuesto_con_datos(db, cliente_id, anio, mes):
+    pres = Presupuesto(cliente_id=cliente_id, anio=anio, moneda=Moneda.CRC)
+    db.add(pres); db.flush()
+    cat_ing = CategoriaPresupuesto(presupuesto_id=pres.id, nombre=NombreCategoria.INGRESOS, orden=0)
+    cat_viv = CategoriaPresupuesto(presupuesto_id=pres.id, nombre=NombreCategoria.VIVIENDA, orden=1)
+    db.add_all([cat_ing, cat_viv]); db.flush()
+    salario = RubroPresupuesto(categoria_id=cat_ing.id, nombre="Salario", orden=0)
+    alquiler = RubroPresupuesto(categoria_id=cat_viv.id, nombre="Alquiler", orden=0)
+    luz = RubroPresupuesto(categoria_id=cat_viv.id, nombre="Luz", orden=1)
+    db.add_all([salario, alquiler, luz]); db.flush()
+    db.add_all([
+        ValorMensual(rubro_id=salario.id, mes=mes, presupuestado=500000, ejecutado=500000),
+        ValorMensual(rubro_id=alquiler.id, mes=mes, presupuestado=200000, ejecutado=180000),
+        ValorMensual(rubro_id=luz.id, mes=mes, presupuestado=30000, ejecutado=None),
+    ])
+    db.flush()
+    return pres, alquiler
+
+
+class TestTableroClientes:
+    def test_cliente_sin_presupuesto(self, client, cliente, asesor_headers):
+        r = client.get("/clientes/tablero", headers=asesor_headers)
+        assert r.status_code == 200
+        fila = next(f for f in r.json() if f["id"] == cliente.id)
+        assert fila["estado_mes"] == "SIN_PRESUPUESTO"
+        assert fila["pct_ejecucion"] is None
+        assert fila["ultima_actividad"] is None
+        assert fila["mes_cerrado"] is False
+
+    def test_estado_y_pct_ejecucion(self, client, db, cliente, asesor_headers):
+        _presupuesto_con_datos(db, cliente.id, 2025, 3)
+        r = client.get("/clientes/tablero?anio=2025&mes=3", headers=asesor_headers)
+        fila = next(f for f in r.json() if f["id"] == cliente.id)
+        assert fila["estado_mes"] == "SUPERAVIT"
+        # 500000 - 180000 - 30000 (Luz sin ejecucion cuenta su presupuestado)
+        assert fila["saldo"] == 290000
+        # 2 de 3 rubros presupuestados tienen ejecucion registrada
+        assert fila["pct_ejecucion"] == 66.7
+
+    def test_mes_sin_datos(self, client, db, cliente, asesor_headers):
+        _presupuesto_con_datos(db, cliente.id, 2025, 3)
+        r = client.get("/clientes/tablero?anio=2025&mes=7", headers=asesor_headers)
+        fila = next(f for f in r.json() if f["id"] == cliente.id)
+        assert fila["estado_mes"] == "SIN_DATOS"
+
+    def test_ultima_actividad_y_cierre(self, client, db, cliente, asesor_headers):
+        _, alquiler = _presupuesto_con_datos(db, cliente.id, 2025, 3)
+        db.add(MovimientoPresupuesto(
+            rubro_id=alquiler.id, mes=3, monto=180000, fecha=date(2025, 3, 10),
+        ))
+        db.add(CierreMes(
+            cliente_id=cliente.id, anio=2025, mes=3, estado="SUPERAVIT",
+            saldo=0, total_ingresos=0, total_ahorros=0, total_gastos=0, ajustes=[],
+        ))
+        db.flush()
+        r = client.get("/clientes/tablero?anio=2025&mes=3", headers=asesor_headers)
+        fila = next(f for f in r.json() if f["id"] == cliente.id)
+        assert fila["ultima_actividad"] is not None
+        assert fila["mes_cerrado"] is True
+
+    def test_otro_asesor_no_ve_clientes_ajenos(self, client, cliente, otro_asesor_headers):
+        r = client.get("/clientes/tablero", headers=otro_asesor_headers)
+        assert r.status_code == 200
+        assert r.json() == []
+
+    def test_cliente_no_puede_ver_tablero(self, client, cliente, cliente_headers):
+        r = client.get("/clientes/tablero", headers=cliente_headers)
+        assert r.status_code == 403

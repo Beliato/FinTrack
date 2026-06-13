@@ -34,6 +34,17 @@ export interface ClienteResumen {
   pais: string | null
 }
 
+export type EstadoMesCliente = EstadoPresupuesto | 'SIN_DATOS' | 'SIN_PRESUPUESTO'
+
+export interface ClienteEstadoMes extends ClienteResumen {
+  estado_mes: EstadoMesCliente
+  saldo: number | null
+  moneda: string | null
+  pct_ejecucion: number | null
+  ultima_actividad: string | null
+  mes_cerrado: boolean
+}
+
 export interface ValorMensual {
   mes: number
   presupuestado: number | null

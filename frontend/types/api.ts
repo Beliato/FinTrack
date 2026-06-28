@@ -51,6 +51,32 @@ export interface ValorMensual {
   ejecutado: number | null
 }
 
+export type TipoCuenta = 'PLANILLA' | 'CORRIENTE' | 'AHORRO' | 'TARJETA' | 'EFECTIVO' | 'PAGO_DIRECTO'
+
+export interface CuentaFinanciera {
+  id: number
+  nombre: string
+  tipo: TipoCuenta
+  moneda: Moneda
+  activo: boolean
+}
+
+export interface FilaTransferencia {
+  plan_id: number
+  rubro_id: number
+  rubro_nombre: string
+  categoria: NombreCategoria
+  cuenta_origen_id: number | null
+  cuenta_origen_nombre: string | null
+  cuenta_destino_id: number | null
+  cuenta_destino_nombre: string | null
+  dia_pago: number | null
+  presupuestado: number
+  efectuada: boolean
+  monto_real: number | null
+  diferencia: number | null
+}
+
 export interface Rubro {
   id: number
   nombre: string

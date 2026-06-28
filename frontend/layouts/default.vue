@@ -168,6 +168,7 @@ const navGroups = computed(() => [
     items: [
       { to: '/dashboard', label: 'Dashboard', icon: 'i-heroicons-chart-bar' },
       { to: '/presupuesto', label: 'Presupuesto', icon: 'i-heroicons-calculator' },
+      { to: '/transferencias', label: 'Transferencias', icon: 'i-heroicons-arrows-right-left' },
       { to: '/ahorros', label: 'Ahorros', icon: 'i-heroicons-banknotes' },
       { to: '/prestamos', label: 'Préstamos', icon: 'i-heroicons-building-library' },
       { to: '/metas', label: 'Mis Metas', icon: 'i-heroicons-flag' },

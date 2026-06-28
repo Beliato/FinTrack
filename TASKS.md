@@ -7,18 +7,6 @@ Backlog priorizado del proyecto. Al completar una tarea, moverla a la sección
 
 ## 🎯 Funcionalidades (por prioridad)
 
-### Alta
-
-- [ ] **Onboarding del primer mes** — wizard de 3 pasos para usuarios nuevos
-  (ingresos → gastos fijos → crear presupuesto desde plantilla con montos).
-  Reduce el abandono inicial del rol INDEPENDIENTE que llega a un presupuesto vacío.
-- [ ] **Vista multi-cliente para el asesor** — tabla de todos los clientes con
-  estado del mes (verde/rojo), % de ejecución registrada y última actividad.
-  Hoy el asesor debe entrar cliente por cliente.
-- [ ] **Análisis IA del cierre de mes** — al cerrar, generar narrativa DeepSeek
-  con el contexto del cierre (déficit/superávit, rubros sobregirados, rachas).
-  Ya existe la integración IA (`/ia/.../analisis-narrativo`) para reutilizar.
-
 ### Media
 
 - [ ] **Notificaciones / recordatorios** — recordatorio de fin de mes ("ya puedes
@@ -66,6 +54,14 @@ Backlog priorizado del proyecto. Al completar una tarea, moverla a la sección
 
 ## ✅ Completadas
 
+- [x] **Onboarding del primer mes** (2026-06-12, PR #16) — wizard de 3 pasos
+  (ingresos → gastos fijos → presupuesto desde plantilla con montos) +
+  endpoint `POST /presupuesto/{cliente}/{anio}/onboarding`.
+- [x] **Vista multi-cliente para el asesor** (2026-06-12, PR #15) — endpoint
+  `GET /clientes/tablero` y tabla con estado del mes, % de ejecución y última actividad.
+- [x] **Análisis IA del cierre de mes** (2026-06-12, `f9915a0`) — endpoint
+  `POST /ia/{cliente}/{anio}/{mes}/analisis-cierre` con narrativa DeepSeek
+  (déficit/superávit, rubros sobregirados, rachas) y botón en `ModalCierreMes`.
 - [x] **Cierre de mes** (2026-06-07, `b704e8c`) — botón manual, déficit/superávit,
   rubros sobregirados, ajustes vía predicción con aceptar/editar/rechazar.
 - [x] **Rate limit en reset-password** (2026-06-10, `c5d5ca0`).

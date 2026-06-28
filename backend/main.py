@@ -7,7 +7,7 @@ from slowapi.util import get_remote_address
 
 from app.core.config import settings
 from app.models import reset_token as _  # noqa: F401 — asegura que Alembic detecte el modelo
-from app.routers import auth, clientes, configuracion, presupuesto, ahorros, prestamos, metas, diagnostico, importar, prediccion, ia, cierre
+from app.routers import auth, clientes, configuracion, presupuesto, ahorros, prestamos, metas, diagnostico, importar, prediccion, ia, cierre, transferencias
 
 limiter = Limiter(key_func=get_remote_address)
 
@@ -63,6 +63,7 @@ app.include_router(importar.router)
 app.include_router(prediccion.router)
 app.include_router(ia.router)
 app.include_router(cierre.router)
+app.include_router(transferencias.router)
 
 
 @app.get("/health")

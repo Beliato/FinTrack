@@ -9,6 +9,16 @@ Backlog priorizado del proyecto. Al completar una tarea, moverla a la sección
 
 ### Media
 
+- [ ] **Plan de transferencias / pagos del mes** — capa de ejecución sobre el
+  presupuesto (la "segunda hoja" del hogar). Catálogo de `CuentaFinanciera`
+  (origen/destino con tipo y moneda), `PlanTransferencia` por rubro (ruteo
+  origen→destino + día de pago) y `EjecucionTransferencia` por mes con checklist
+  `efectuada` + `monto_real`. Unificado: el monto real alimenta el `ejecutado`
+  vía un movimiento (una sola fuente de verdad). **MVP:** solo el checklist de
+  ejecución + CRUD de cuentas + vista agrupada por cuenta origen.
+  Fases siguientes: fondeo por cuenta origen (saldo neto del mes), auto-depósito
+  a ahorros cuando el destino es AHORRO, recordatorios por día de pago
+  (item Notificaciones), importador del Excel actual (item Importación CSV).
 - [ ] **Notificaciones / recordatorios** — recordatorio de fin de mes ("ya puedes
   cerrar octubre"), alerta al cruzar 80% del rubro en el momento del registro,
   resumen semanal para el asesor.

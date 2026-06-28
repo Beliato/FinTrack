@@ -88,13 +88,13 @@ const pctEjecucion = computed<number | null>(() => {
 const barraColor = computed<string>(() => {
   const pct = pctEjecucion.value
   if (pct == null) return ''
-  if (pct >= 100) return 'bg-red-500'
-  if (pct >= 80) return 'bg-yellow-400'
+  if (pct > 110) return 'bg-red-500'
+  if (pct > 100) return 'bg-yellow-400'
   return 'bg-green-500'
 })
 
-// Color según desvío respecto al presupuestado
-// +15% → #ffcc00 | +25% → #c20606 | sin desvío → color normal
+// Color según desvío respecto al presupuestado. Mismo patrón que la mini barra:
+// verde ≤100% | amarillo 101–110% | rojo >110%
 const colorEjecucion = computed<{ color: string } | undefined>(() => {
   const ejec = props.valor?.ejecutado
   const pres = props.valor?.presupuestado
@@ -104,10 +104,9 @@ const colorEjecucion = computed<{ color: string } | undefined>(() => {
 
   const desvio = (ejec - pres) / pres
 
-  if (desvio > 0.25) return { color: '#c20606' }
-  if (desvio > 0.15) return { color: '#ffcc00' }
-  if (desvio >= 0) return { color: '#06c22b' }
-  return undefined
+  if (desvio > 0.10) return { color: '#c20606' }   // >110% → rojo
+  if (desvio > 0) return { color: '#ffcc00' }       // 101–110% → amarillo
+  return { color: '#06c22b' }                       // ≤100% → verde
 })
 
 function fmtCorto(v: number): string {

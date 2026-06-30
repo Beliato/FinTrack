@@ -32,12 +32,14 @@ class CuentaCreate(BaseModel):
     nombre: str = Field(min_length=1, max_length=255)
     tipo: TipoCuenta = TipoCuenta.CORRIENTE
     moneda: Moneda = Moneda.CRC
+    ingreso_mensual: float | None = None
 
 
 class CuentaUpdate(BaseModel):
     nombre: str | None = Field(default=None, min_length=1, max_length=255)
     tipo: TipoCuenta | None = None
     moneda: Moneda | None = None
+    ingreso_mensual: float | None = None
     activo: bool | None = None
 
 
@@ -46,9 +48,30 @@ class CuentaOut(BaseModel):
     nombre: str
     tipo: TipoCuenta
     moneda: Moneda
+    ingreso_mensual: float | None
     activo: bool
 
     model_config = {"from_attributes": True}
+
+
+class FondeoCuenta(BaseModel):
+    cuenta_id: int | None
+    cuenta_nombre: str
+    ingreso: float
+    total_presupuestado: float
+    total_real: float
+    # ingreso - lo planificado / lo realmente ejecutado del mes
+    saldo_planificado: float
+    saldo_real: float
+
+
+class FondeoMes(BaseModel):
+    cuentas: list[FondeoCuenta]
+    total_ingreso: float
+    total_presupuestado: float
+    total_real: float
+    saldo_neto_planificado: float
+    saldo_neto_real: float
 
 
 class PlanUpsert(BaseModel):
@@ -128,6 +151,7 @@ def crear_cuenta(
     check_acceso_cliente(cliente_id, current_user, db)
     cuenta = CuentaFinanciera(
         cliente_id=cliente_id, nombre=body.nombre, tipo=body.tipo, moneda=body.moneda,
+        ingreso_mensual=body.ingreso_mensual,
     )
     db.add(cuenta)
     db.commit()
@@ -265,6 +289,88 @@ def checklist_mes(
                 diferencia=diferencia,
             ))
     return filas
+
+
+@router.get("/{cliente_id}/{anio}/{mes}/fondeo", response_model=FondeoMes)
+def fondeo_mes(
+    cliente_id: int,
+    anio: int,
+    mes: int = Path(ge=1, le=12),
+    current_user: Usuario = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Resumen de fondeo por cuenta origen: lo que entra (ingreso de la cuenta)
+    vs. lo que sale (transferencias agendadas), y el saldo neto del mes."""
+    check_acceso_cliente(cliente_id, current_user, db)
+
+    presupuesto = db.query(Presupuesto).filter(
+        Presupuesto.cliente_id == cliente_id, Presupuesto.anio == anio,
+    ).first()
+    if not presupuesto:
+        return FondeoMes(
+            cuentas=[], total_ingreso=0, total_presupuestado=0, total_real=0,
+            saldo_neto_planificado=0, saldo_neto_real=0,
+        )
+
+    # Acumular salidas por cuenta origen.
+    SIN_CUENTA = -1
+    pres_por_cuenta: dict[int, float] = {}
+    real_por_cuenta: dict[int, float] = {}
+    nombre_por_cuenta: dict[int, str] = {}
+
+    for cat in presupuesto.categorias:
+        for rubro in cat.rubros:
+            plan = db.query(PlanTransferencia).filter(
+                PlanTransferencia.rubro_id == rubro.id, PlanTransferencia.activo.is_(True),
+            ).first()
+            if plan is None:
+                continue
+            key = plan.cuenta_origen_id if plan.cuenta_origen_id is not None else SIN_CUENTA
+            nombre_por_cuenta.setdefault(
+                key, plan.cuenta_origen.nombre if plan.cuenta_origen else "Sin cuenta asignada"
+            )
+
+            valor = _valor_mes(rubro, mes)
+            presupuestado = float(valor.presupuestado) if valor and valor.presupuestado is not None else 0.0
+            pres_por_cuenta[key] = pres_por_cuenta.get(key, 0.0) + presupuestado
+
+            ejec = db.query(EjecucionTransferencia).filter(
+                EjecucionTransferencia.plan_id == plan.id,
+                EjecucionTransferencia.anio == anio,
+                EjecucionTransferencia.mes == mes,
+            ).first()
+            if ejec and ejec.monto_real is not None:
+                real_por_cuenta[key] = real_por_cuenta.get(key, 0.0) + float(ejec.monto_real)
+
+    filas: list[FondeoCuenta] = []
+    for key, nombre in sorted(nombre_por_cuenta.items(), key=lambda kv: kv[1]):
+        ingreso = 0.0
+        if key != SIN_CUENTA:
+            cuenta = db.query(CuentaFinanciera).filter(CuentaFinanciera.id == key).first()
+            ingreso = float(cuenta.ingreso_mensual) if cuenta and cuenta.ingreso_mensual is not None else 0.0
+        pres = round(pres_por_cuenta.get(key, 0.0), 2)
+        real = round(real_por_cuenta.get(key, 0.0), 2)
+        filas.append(FondeoCuenta(
+            cuenta_id=None if key == SIN_CUENTA else key,
+            cuenta_nombre=nombre,
+            ingreso=round(ingreso, 2),
+            total_presupuestado=pres,
+            total_real=real,
+            saldo_planificado=round(ingreso - pres, 2),
+            saldo_real=round(ingreso - real, 2),
+        ))
+
+    total_ingreso = round(sum(f.ingreso for f in filas), 2)
+    total_pres = round(sum(f.total_presupuestado for f in filas), 2)
+    total_real = round(sum(f.total_real for f in filas), 2)
+    return FondeoMes(
+        cuentas=filas,
+        total_ingreso=total_ingreso,
+        total_presupuestado=total_pres,
+        total_real=total_real,
+        saldo_neto_planificado=round(total_ingreso - total_pres, 2),
+        saldo_neto_real=round(total_ingreso - total_real, 2),
+    )
 
 
 @router.patch("/{cliente_id}/ejecucion/{plan_id}/{anio}/{mes}", response_model=dict)

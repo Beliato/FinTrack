@@ -35,16 +35,39 @@
 
     <!-- Checklist agrupado por cuenta origen -->
     <div v-else class="space-y-5">
+      <!-- Banner: saldo neto del mes -->
+      <div
+        v-if="fondeo"
+        class="rounded-lg p-4 flex flex-wrap items-center justify-between gap-3"
+        :class="fondeo.saldo_neto_planificado >= 0 ? 'bg-green-50 dark:bg-green-900/20' : 'bg-amber-50 dark:bg-amber-900/20'"
+      >
+        <div>
+          <p class="text-xs text-gray-500 dark:text-gray-400">Saldo neto del mes (ingresos − salidas presupuestadas)</p>
+          <p class="text-xl font-bold" :class="fondeo.saldo_neto_planificado >= 0 ? 'text-green-600 dark:text-green-400' : 'text-amber-600 dark:text-amber-400'">
+            {{ fmt(fondeo.saldo_neto_planificado) }}
+          </p>
+        </div>
+        <div class="text-right text-xs text-gray-500 dark:text-gray-400 space-y-0.5">
+          <p>Ingresos: <span class="font-medium text-gray-700 dark:text-gray-300">{{ fmt(fondeo.total_ingreso) }}</span></p>
+          <p>Salidas: <span class="font-medium text-gray-700 dark:text-gray-300">{{ fmt(fondeo.total_presupuestado) }}</span></p>
+          <p>Saldo real (vs. ejecutado): <span class="font-medium text-gray-700 dark:text-gray-300">{{ fmt(fondeo.saldo_neto_real) }}</span></p>
+        </div>
+      </div>
+
       <UCard v-for="grupo in grupos" :key="grupo.origen" :ui="{ body: { padding: 'p-0 sm:p-0' } }">
         <template #header>
-          <div class="flex items-center justify-between">
+          <div class="flex flex-wrap items-center justify-between gap-2">
             <h3 class="text-sm font-semibold text-gray-900 dark:text-white flex items-center gap-2">
               <UIcon name="i-heroicons-building-library" class="w-4 h-4 text-gray-400" aria-hidden="true" />
               {{ grupo.origen }}
             </h3>
-            <span class="text-xs text-gray-500 dark:text-gray-400">
-              {{ grupo.hechos }}/{{ grupo.filas.length }} efectuadas
-            </span>
+            <div class="flex items-center gap-3 text-xs">
+              <span v-if="grupo.ingreso > 0" class="text-gray-500 dark:text-gray-400">
+                Ingreso <span class="font-medium text-gray-700 dark:text-gray-300">{{ fmt(grupo.ingreso) }}</span>
+                · Saldo <span class="font-medium" :class="grupo.saldo >= 0 ? 'text-green-600 dark:text-green-400' : 'text-amber-600 dark:text-amber-400'">{{ fmt(grupo.saldo) }}</span>
+              </span>
+              <span class="text-gray-500 dark:text-gray-400">{{ grupo.hechos }}/{{ grupo.filas.length }} efectuadas</span>
+            </div>
           </div>
         </template>
 
@@ -118,11 +141,17 @@
           </div>
         </template>
 
+        <p class="text-xs text-gray-400 mb-2">El "ingreso mensual" (p.ej. salario en una cuenta planilla) se usa para el fondeo del mes.</p>
         <div class="space-y-3">
           <div v-for="c in cuentas" :key="c.id" class="flex items-center gap-2 text-sm">
             <span class="flex-1 truncate text-gray-800 dark:text-gray-200">{{ c.nombre }}</span>
             <UBadge color="gray" variant="subtle" size="xs">{{ tipoLabel(c.tipo) }}</UBadge>
-            <UBadge :color="c.moneda === 'CRC' ? 'blue' : 'green'" variant="subtle" size="xs">{{ c.moneda }}</UBadge>
+            <UInput
+              :model-value="c.ingreso_mensual ?? undefined"
+              type="number" size="2xs" placeholder="Ingreso" class="w-24"
+              :aria-label="`Ingreso mensual de ${c.nombre}`"
+              @change="actualizarIngreso(c, ($event.target as HTMLInputElement).value)"
+            />
             <UButton
               icon="i-heroicons-trash" color="red" variant="ghost" size="2xs"
               :aria-label="`Eliminar ${c.nombre}`" @click="eliminarCuenta(c)"
@@ -136,6 +165,7 @@
             <UInput v-model="nuevaCuenta.nombre" placeholder="Nombre (ej. BCR Caro)" class="sm:col-span-2" />
             <USelect v-model="nuevaCuenta.tipo" :options="opcionesTipo" value-attribute="value" option-attribute="label" />
             <USelect v-model="nuevaCuenta.moneda" :options="opcionesMoneda" value-attribute="value" option-attribute="label" />
+            <UInput v-model.number="nuevaCuenta.ingreso_mensual" type="number" placeholder="Ingreso mensual (opcional)" class="sm:col-span-2" />
           </div>
           <UButton
             size="sm" icon="i-heroicons-plus" block
@@ -206,7 +236,7 @@
 
 <script setup lang="ts">
 import type {
-  CuentaFinanciera, FilaTransferencia, Moneda, NombreCategoria, Presupuesto, TipoCuenta,
+  CuentaFinanciera, FilaTransferencia, FondeoMes, Moneda, NombreCategoria, Presupuesto, TipoCuenta,
 } from '~/types/api'
 import { CATEGORIA_LABELS, MESES_COMPLETOS } from '~/composables/usePresupuestoConstants'
 
@@ -219,6 +249,7 @@ const clienteId = ref(0)
 const loading = ref(true)
 const filas = ref<FilaTransferencia[]>([])
 const cuentas = ref<CuentaFinanciera[]>([])
+const fondeo = ref<FondeoMes | null>(null)
 const monedaCliente = ref<Moneda>('CRC')
 
 const hoy = new Date()
@@ -260,7 +291,15 @@ const grupos = computed(() => {
     hechos: fs.filter(f => f.efectuada).length,
     totalPresupuestado: fs.reduce((s, f) => s + f.presupuestado, 0),
     totalReal: fs.reduce((s, f) => s + (f.monto_real ?? 0), 0),
+    ingreso: fondeoPorCuenta.value.get(origen)?.ingreso ?? 0,
+    saldo: (fondeoPorCuenta.value.get(origen)?.ingreso ?? 0) - fs.reduce((s, f) => s + f.presupuestado, 0),
   }))
+})
+
+const fondeoPorCuenta = computed(() => {
+  const m = new Map<string, { ingreso: number }>()
+  for (const c of fondeo.value?.cuentas ?? []) m.set(c.cuenta_nombre, { ingreso: c.ingreso })
+  return m
 })
 
 // ── Carga ───────────────────────────────────────────────────────────────────
@@ -268,15 +307,22 @@ async function cargar() {
   if (!clienteId.value) { loading.value = false; return }
   loading.value = true
   try {
-    const [filasRes, cuentasRes] = await Promise.all([
+    const [filasRes, cuentasRes, fondeoRes] = await Promise.all([
       get<FilaTransferencia[]>(`/transferencias/${clienteId.value}/${anio.value}/${mes.value}`),
       get<CuentaFinanciera[]>(`/transferencias/${clienteId.value}/cuentas`),
+      get<FondeoMes>(`/transferencias/${clienteId.value}/${anio.value}/${mes.value}/fondeo`),
     ])
     filas.value = filasRes
     cuentas.value = cuentasRes
+    fondeo.value = fondeoRes
   } finally {
     loading.value = false
   }
+}
+
+async function cargarFondeo() {
+  if (!clienteId.value) return
+  fondeo.value = await get<FondeoMes>(`/transferencias/${clienteId.value}/${anio.value}/${mes.value}/fondeo`)
 }
 
 // ── Checklist: acciones ────────────────────────────────────────────────────────
@@ -296,6 +342,7 @@ async function guardarMontoReal(fila: FilaTransferencia, valorRaw: string) {
     await patch(`/transferencias/${clienteId.value}/ejecucion/${fila.plan_id}/${anio.value}/${mes.value}`, { monto_real: valor })
     fila.monto_real = valor
     fila.diferencia = valor == null ? null : Math.round((fila.presupuestado - valor) * 100) / 100
+    await cargarFondeo()
   } catch (e: unknown) {
     toastError(e)
   }
@@ -304,20 +351,38 @@ async function guardarMontoReal(fila: FilaTransferencia, valorRaw: string) {
 // ── Cuentas ─────────────────────────────────────────────────────────────────
 const modalCuentas = ref(false)
 const guardandoCuenta = ref(false)
-const nuevaCuenta = reactive({ nombre: '', tipo: 'CORRIENTE' as TipoCuenta, moneda: 'CRC' as Moneda })
+const nuevaCuenta = reactive({ nombre: '', tipo: 'CORRIENTE' as TipoCuenta, moneda: 'CRC' as Moneda, ingreso_mensual: undefined as number | undefined })
 
 async function crearCuenta() {
   if (!nuevaCuenta.nombre.trim()) return
   guardandoCuenta.value = true
   try {
-    const c = await post<CuentaFinanciera>(`/transferencias/${clienteId.value}/cuentas`, { ...nuevaCuenta, nombre: nuevaCuenta.nombre.trim() })
+    const c = await post<CuentaFinanciera>(`/transferencias/${clienteId.value}/cuentas`, {
+      nombre: nuevaCuenta.nombre.trim(),
+      tipo: nuevaCuenta.tipo,
+      moneda: nuevaCuenta.moneda,
+      ingreso_mensual: nuevaCuenta.ingreso_mensual ?? null,
+    })
     cuentas.value.push(c)
     cuentas.value.sort((a, b) => a.nombre.localeCompare(b.nombre))
     nuevaCuenta.nombre = ''
+    nuevaCuenta.ingreso_mensual = undefined
+    await cargarFondeo()
   } catch (e: unknown) {
     toastError(e)
   } finally {
     guardandoCuenta.value = false
+  }
+}
+
+async function actualizarIngreso(c: CuentaFinanciera, valorRaw: string) {
+  const valor = valorRaw === '' ? null : Number(valorRaw)
+  try {
+    await put(`/transferencias/${clienteId.value}/cuentas/${c.id}`, { ingreso_mensual: valor })
+    c.ingreso_mensual = valor
+    await cargarFondeo()
+  } catch (e: unknown) {
+    toastError(e)
   }
 }
 

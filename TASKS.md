@@ -12,7 +12,12 @@ Backlog priorizado del proyecto. Al completar una tarea, moverla a la sección
 - [ ] **Plan de transferencias — fases siguientes** — sobre el MVP ya entregado:
   fondeo por cuenta origen (saldo neto del mes), auto-depósito a ahorros cuando
   el destino es AHORRO, recordatorios por día de pago (item Notificaciones),
-  importador del Excel actual (item Importación CSV).
+  importador del Excel actual (item Importación CSV), **clonar el ruteo al
+  cambiar de año** (enganchado al rollover de diciembre del cierre de mes, ya que
+  los `PlanTransferencia` están atados a rubros que son por año), y **permitir
+  varios ruteos por rubro** (hoy es 1:1 vía `UniqueConstraint(rubro_id)`; la hoja
+  real tiene rubros con varias transferencias, p.ej. mantenimiento de 2 vehículos
+  o Compass desde 2 cuentas, que en el pre-llenado quedaron como "conflicto").
 - [ ] **Notificaciones / recordatorios** — recordatorio de fin de mes ("ya puedes
   cerrar octubre"), alerta al cruzar 80% del rubro en el momento del registro,
   resumen semanal para el asesor.

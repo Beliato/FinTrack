@@ -39,6 +39,9 @@ class CuentaFinanciera(Base):
     nombre: Mapped[str] = mapped_column(String(255))
     tipo: Mapped[TipoCuenta] = mapped_column(Enum(TipoCuenta), default=TipoCuenta.CORRIENTE)
     moneda: Mapped[Moneda] = mapped_column(Enum(Moneda), default=Moneda.CRC)
+    # Ingreso mensual esperado en la cuenta (p.ej. salario en una cuenta planilla).
+    # Alimenta el resumen de fondeo por cuenta origen. NULL = sin ingreso definido.
+    ingreso_mensual: Mapped[float | None] = mapped_column(Numeric(15, 2), nullable=True)
     activo: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true", nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)

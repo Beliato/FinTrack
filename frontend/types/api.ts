@@ -58,7 +58,27 @@ export interface CuentaFinanciera {
   nombre: string
   tipo: TipoCuenta
   moneda: Moneda
+  ingreso_mensual: number | null
   activo: boolean
+}
+
+export interface FondeoCuenta {
+  cuenta_id: number | null
+  cuenta_nombre: string
+  ingreso: number
+  total_presupuestado: number
+  total_real: number
+  saldo_planificado: number
+  saldo_real: number
+}
+
+export interface FondeoMes {
+  cuentas: FondeoCuenta[]
+  total_ingreso: number
+  total_presupuestado: number
+  total_real: number
+  saldo_neto_planificado: number
+  saldo_neto_real: number
 }
 
 export interface FilaTransferencia {

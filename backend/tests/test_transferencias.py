@@ -169,3 +169,47 @@ class TestChecklist:
         r = client.get(f"/transferencias/{cliente.id}/2026/6", headers=asesor_headers)
         assert r.status_code == 200
         assert r.json() == []
+
+
+# ── Fondeo por cuenta origen (fase 2) ─────────────────────────────────────────
+
+class TestFondeo:
+    def test_cuenta_guarda_ingreso_mensual(self, client, cliente, asesor_headers):
+        r = client.post(f"/transferencias/{cliente.id}/cuentas",
+                        json={"nombre": "Bac Planilla Caro", "tipo": "PLANILLA", "ingreso_mensual": 1500000},
+                        headers=asesor_headers)
+        assert r.status_code == 201
+        assert r.json()["ingreso_mensual"] == 1500000
+
+    def test_fondeo_calcula_saldo(self, client, db, cliente, asesor_headers):
+        rub = _rubro(db, cliente.id, presupuestado=200000)
+        origen = CuentaFinanciera(cliente_id=cliente.id, nombre="Bac Planilla Caro", ingreso_mensual=500000)
+        db.add(origen); db.flush()
+        plan = PlanTransferencia(rubro_id=rub.id, cuenta_origen_id=origen.id)
+        db.add(plan); db.flush()
+        # Registrar un monto real distinto al presupuestado
+        client.patch(f"/transferencias/{cliente.id}/ejecucion/{plan.id}/2026/6",
+                     json={"monto_real": 180000}, headers=asesor_headers)
+
+        r = client.get(f"/transferencias/{cliente.id}/2026/6/fondeo", headers=asesor_headers)
+        assert r.status_code == 200
+        data = r.json()
+        assert len(data["cuentas"]) == 1
+        fila = data["cuentas"][0]
+        assert fila["ingreso"] == 500000
+        assert fila["total_presupuestado"] == 200000
+        assert fila["total_real"] == 180000
+        assert fila["saldo_planificado"] == 300000   # 500000 - 200000
+        assert fila["saldo_real"] == 320000           # 500000 - 180000
+        assert data["saldo_neto_planificado"] == 300000
+        assert data["saldo_neto_real"] == 320000
+
+    def test_fondeo_sin_presupuesto(self, client, cliente, asesor_headers):
+        r = client.get(f"/transferencias/{cliente.id}/2026/6/fondeo", headers=asesor_headers)
+        assert r.status_code == 200
+        assert r.json()["cuentas"] == []
+
+    def test_fondeo_otro_asesor_403(self, client, db, cliente, otro_asesor_headers):
+        _rubro(db, cliente.id)
+        r = client.get(f"/transferencias/{cliente.id}/2026/6/fondeo", headers=otro_asesor_headers)
+        assert r.status_code == 403

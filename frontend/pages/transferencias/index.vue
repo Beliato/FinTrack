@@ -110,7 +110,7 @@
                     placeholder="—"
                     class="w-28 ml-auto"
                     :aria-label="`Monto real de ${fila.rubro_nombre}`"
-                    @change="guardarMontoReal(fila, ($event.target as HTMLInputElement).value)"
+                    @change="guardarMontoReal(fila, $event)"
                   />
                 </td>
                 <td class="px-3 py-2 text-right" :class="diferenciaClass(fila.diferencia)">
@@ -150,7 +150,7 @@
               :model-value="c.ingreso_mensual ?? undefined"
               type="number" size="2xs" placeholder="Ingreso" class="w-24"
               :aria-label="`Ingreso mensual de ${c.nombre}`"
-              @change="actualizarIngreso(c, ($event.target as HTMLInputElement).value)"
+              @change="actualizarIngreso(c, $event)"
             />
             <UButton
               icon="i-heroicons-trash" color="red" variant="ghost" size="2xs"
@@ -336,8 +336,8 @@ async function toggleEfectuada(fila: FilaTransferencia, valor: boolean) {
   }
 }
 
-async function guardarMontoReal(fila: FilaTransferencia, valorRaw: string) {
-  const valor = valorRaw === '' ? null : Number(valorRaw)
+async function guardarMontoReal(fila: FilaTransferencia, valorRaw: string | number) {
+  const valor = valorRaw === '' || valorRaw == null ? null : Number(valorRaw)
   try {
     await patch(`/transferencias/${clienteId.value}/ejecucion/${fila.plan_id}/${anio.value}/${mes.value}`, { monto_real: valor })
     fila.monto_real = valor
@@ -375,8 +375,8 @@ async function crearCuenta() {
   }
 }
 
-async function actualizarIngreso(c: CuentaFinanciera, valorRaw: string) {
-  const valor = valorRaw === '' ? null : Number(valorRaw)
+async function actualizarIngreso(c: CuentaFinanciera, valorRaw: string | number) {
+  const valor = valorRaw === '' || valorRaw == null ? null : Number(valorRaw)
   try {
     await put(`/transferencias/${clienteId.value}/cuentas/${c.id}`, { ingreso_mensual: valor })
     c.ingreso_mensual = valor

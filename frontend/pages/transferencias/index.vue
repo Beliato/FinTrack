@@ -77,16 +77,23 @@
               <tr class="border-b border-gray-200 dark:border-gray-700 text-xs text-gray-500">
                 <th scope="col" class="text-center font-medium px-3 py-2 w-10">✓</th>
                 <th scope="col" class="text-left font-medium px-3 py-2">Rubro</th>
-                <th scope="col" class="text-left font-medium px-3 py-2">Destino</th>
                 <th scope="col" class="text-center font-medium px-2 py-2 w-12">Día</th>
                 <th scope="col" class="text-right font-medium px-3 py-2">Presupuestado</th>
                 <th scope="col" class="text-right font-medium px-3 py-2">Real</th>
                 <th scope="col" class="text-right font-medium px-3 py-2">Diferencia</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody v-for="sub in grupo.destinos" :key="sub.destino">
+              <!-- Subencabezado: cuenta destino -->
+              <tr class="bg-gray-50 dark:bg-gray-800/50">
+                <td colspan="6" class="px-3 py-1.5 text-xs font-medium text-gray-500 dark:text-gray-400">
+                  <UIcon name="i-heroicons-arrow-right" class="w-3 h-3 inline-block" aria-hidden="true" />
+                  {{ sub.destino }}
+                  <span class="text-gray-400">· {{ sub.hechos }}/{{ sub.filas.length }} efectuadas</span>
+                </td>
+              </tr>
               <tr
-                v-for="fila in grupo.filas"
+                v-for="fila in sub.filas"
                 :key="fila.plan_id"
                 class="border-b border-gray-100 dark:border-gray-800"
                 :class="fila.efectuada ? 'bg-green-50/40 dark:bg-green-900/10' : ''"
@@ -99,7 +106,6 @@
                   />
                 </td>
                 <td class="px-3 py-2 text-gray-800 dark:text-gray-200">{{ fila.rubro_nombre }}</td>
-                <td class="px-3 py-2 text-xs text-gray-500 dark:text-gray-400">{{ fila.cuenta_destino_nombre ?? '—' }}</td>
                 <td class="px-2 py-2 text-center text-gray-500 dark:text-gray-400">{{ fila.dia_pago ?? '—' }}</td>
                 <td class="px-3 py-2 text-right text-gray-600 dark:text-gray-300">{{ fmt(fila.presupuestado) }}</td>
                 <td class="px-3 py-2 text-right">
@@ -117,10 +123,17 @@
                   {{ fila.diferencia == null ? '—' : fmt(fila.diferencia) }}
                 </td>
               </tr>
+              <!-- Subtotal por destino -->
+              <tr class="text-xs text-gray-500 dark:text-gray-400 border-b border-gray-200 dark:border-gray-700">
+                <td colspan="3" class="px-3 py-1.5 text-right italic">Subtotal {{ sub.destino }}</td>
+                <td class="px-3 py-1.5 text-right font-medium">{{ fmt(sub.subPresupuestado) }}</td>
+                <td class="px-3 py-1.5 text-right font-medium">{{ fmt(sub.subReal) }}</td>
+                <td class="px-3 py-1.5"></td>
+              </tr>
             </tbody>
             <tfoot>
-              <tr class="text-xs font-medium text-gray-600 dark:text-gray-300">
-                <td colspan="4" class="px-3 py-2 text-right">Subtotal</td>
+              <tr class="text-xs font-semibold text-gray-700 dark:text-gray-200">
+                <td colspan="3" class="px-3 py-2 text-right">Total {{ grupo.origen }}</td>
                 <td class="px-3 py-2 text-right">{{ fmt(grupo.totalPresupuestado) }}</td>
                 <td class="px-3 py-2 text-right">{{ fmt(grupo.totalReal) }}</td>
                 <td class="px-3 py-2"></td>
@@ -293,8 +306,25 @@ const grupos = computed(() => {
     totalReal: fs.reduce((s, f) => s + (f.monto_real ?? 0), 0),
     ingreso: fondeoPorCuenta.value.get(origen)?.ingreso ?? 0,
     saldo: (fondeoPorCuenta.value.get(origen)?.ingreso ?? 0) - fs.reduce((s, f) => s + f.presupuestado, 0),
+    destinos: subgruposPorDestino(fs),
   }))
 })
+
+function subgruposPorDestino(fs: FilaTransferencia[]) {
+  const m = new Map<string, FilaTransferencia[]>()
+  for (const f of fs) {
+    const k = f.cuenta_destino_nombre ?? 'Sin destino asignado'
+    if (!m.has(k)) m.set(k, [])
+    m.get(k)!.push(f)
+  }
+  return Array.from(m.entries()).map(([destino, dfs]) => ({
+    destino,
+    filas: dfs,
+    hechos: dfs.filter(f => f.efectuada).length,
+    subPresupuestado: dfs.reduce((s, f) => s + f.presupuestado, 0),
+    subReal: dfs.reduce((s, f) => s + (f.monto_real ?? 0), 0),
+  }))
+}
 
 const fondeoPorCuenta = computed(() => {
   const m = new Map<string, { ingreso: number }>()

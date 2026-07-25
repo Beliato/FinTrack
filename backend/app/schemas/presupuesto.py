@@ -33,9 +33,14 @@ class RubroOut(BaseModel):
     id: int
     nombre: str
     orden: int
+    oculto: bool
     valores: list[ValorMensualOut]
 
     model_config = {"from_attributes": True}
+
+
+class RubroVisibilidadUpdate(BaseModel):
+    oculto: bool
 
 
 class CategoriaOut(BaseModel):

@@ -68,6 +68,11 @@ class RubroPresupuesto(Base):
     categoria_id: Mapped[int] = mapped_column(ForeignKey("categorias_presupuesto.id"))
     nombre: Mapped[str] = mapped_column(String(255))
     orden: Mapped[int] = mapped_column(Integer, default=0)
+    # Oculto: se saca de la vista activa (p.ej. un préstamo ya pagado) pero se
+    # conserva con todo su histórico. No afecta cálculos de meses pasados.
+    oculto: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default="false", nullable=False
+    )
 
     categoria: Mapped["CategoriaPresupuesto"] = relationship(back_populates="rubros")
     valores: Mapped[list["ValorMensual"]] = relationship(

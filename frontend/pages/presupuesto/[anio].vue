@@ -69,6 +69,18 @@
         >
           <span class="hidden sm:inline">{{ numerosCompletos ? 'Abreviar' : 'Completo' }}</span>
         </UButton>
+        <!-- Toggle mostrar rubros ocultos (solo en edición y si hay ocultos) -->
+        <UButton
+          v-if="presupuesto && modoEdicion && (rubrosOcultosCount > 0 || mostrarOcultos)"
+          :icon="mostrarOcultos ? 'i-heroicons-eye-slash' : 'i-heroicons-eye'"
+          color="gray"
+          variant="outline"
+          size="sm"
+          :aria-pressed="mostrarOcultos"
+          @click="mostrarOcultos = !mostrarOcultos"
+        >
+          <span class="hidden sm:inline">{{ mostrarOcultos ? 'Ocultar ocultos' : `Ver ocultos (${rubrosOcultosCount})` }}</span>
+        </UButton>
         <!-- Toggle modo edición -->
         <UButton
           v-if="presupuesto"
@@ -138,7 +150,7 @@
       </UCard>
 
       <!-- Tabla de categorías -->
-      <div v-for="cat in presupuesto.categorias" :key="cat.id">
+      <div v-for="cat in categoriasVisibles" :key="cat.id">
         <UCard>
           <template #header>
             <button
@@ -179,8 +191,12 @@
                   v-for="rub in cat.rubros"
                   :key="rub.id"
                   class="group border-b border-gray-100 dark:border-gray-800 hover:bg-gray-50 dark:hover:bg-gray-800/50"
+                  :class="rub.oculto ? 'opacity-50' : ''"
                 >
-                  <td class="py-1.5 pr-4 text-gray-700 dark:text-gray-300 font-medium">{{ rub.nombre }}</td>
+                  <td class="py-1.5 pr-4 text-gray-700 dark:text-gray-300 font-medium">
+                    {{ rub.nombre }}
+                    <UBadge v-if="rub.oculto" color="gray" variant="subtle" size="xs" class="ml-1">oculto</UBadge>
+                  </td>
                   <td v-for="mes in mesesVisibles" :key="mes" class="py-1.5 px-1 text-right">
                     <CeldaValor
                       :rubro-id="rub.id"
@@ -201,15 +217,24 @@
                       {{ fmtCorto(totalRubro(rub)) }}
                     </span>
                   </td>
-                  <!-- Botón eliminar rubro -->
+                  <!-- Acciones del rubro -->
                   <td v-if="modoEdicion" class="py-1.5 pl-1">
-                    <button
-                      class="text-gray-300 hover:text-red-500 transition-colors"
-                      :aria-label="`Eliminar rubro ${rub.nombre}`"
-                      @click="eliminarRubro(rub.id, cat.id)"
-                    >
-                      <UIcon name="i-heroicons-x-mark" class="w-3.5 h-3.5" aria-hidden="true" />
-                    </button>
+                    <div class="flex items-center gap-1.5">
+                      <button
+                        class="text-gray-300 hover:text-primary-500 transition-colors"
+                        :aria-label="rub.oculto ? `Mostrar rubro ${rub.nombre}` : `Ocultar rubro ${rub.nombre}`"
+                        @click="toggleOculto(rub)"
+                      >
+                        <UIcon :name="rub.oculto ? 'i-heroicons-eye' : 'i-heroicons-eye-slash'" class="w-3.5 h-3.5" aria-hidden="true" />
+                      </button>
+                      <button
+                        class="text-gray-300 hover:text-red-500 transition-colors"
+                        :aria-label="`Eliminar rubro ${rub.nombre}`"
+                        @click="eliminarRubro(rub.id, cat.id)"
+                      >
+                        <UIcon name="i-heroicons-x-mark" class="w-3.5 h-3.5" aria-hidden="true" />
+                      </button>
+                    </div>
                   </td>
                 </tr>
                 <!-- Fila total categoría -->
@@ -474,6 +499,8 @@ const presupuesto = ref<Presupuesto | null>(null)
 const resumen = ref<ResumenAnual | null>(null)
 const abiertos = ref(new Set<number>())
 const modoEdicion = ref(false)
+// Mostrar rubros ocultos (solo relevante en modo edición para gestionarlos)
+const mostrarOcultos = ref(false)
 const numerosCompletos = ref(
   import.meta.client ? localStorage.getItem('presupuesto:numerosCompletos') === 'true' : false
 )
@@ -578,6 +605,34 @@ function toggle(id: number) {
 
 function getValor(rub: Rubro, mes: number): ValorMensual | null {
   return rub.valores.find(v => v.mes === mes) ?? null
+}
+
+// Categorías con sus rubros filtrados: los ocultos se sacan de la vista activa
+// (y de los totales), salvo que se active "Mostrar ocultos" en modo edición.
+const categoriasVisibles = computed(() => {
+  const cats = presupuesto.value?.categorias ?? []
+  if (mostrarOcultos.value) return cats
+  return cats.map(c => ({ ...c, rubros: c.rubros.filter(r => !r.oculto) }))
+})
+
+const rubrosOcultosCount = computed(() =>
+  (presupuesto.value?.categorias ?? []).reduce((n, c) => n + c.rubros.filter(r => r.oculto).length, 0)
+)
+
+async function toggleOculto(rub: Rubro) {
+  const nuevo = !rub.oculto
+  try {
+    await patch(`/presupuesto/rubro/${rub.id}/visibilidad`, { oculto: nuevo })
+    rub.oculto = nuevo
+    toast.add({
+      title: nuevo ? `"${rub.nombre}" ocultado` : `"${rub.nombre}" visible de nuevo`,
+      description: nuevo ? 'Se conserva el histórico; no aparece en la vista activa.' : undefined,
+      color: nuevo ? 'gray' : 'green',
+      icon: nuevo ? 'i-heroicons-eye-slash' : 'i-heroicons-eye',
+    })
+  } catch (e: unknown) {
+    toast.add({ title: 'Error al cambiar la visibilidad', description: e instanceof Error ? e.message : undefined, color: 'red', icon: 'i-heroicons-exclamation-triangle' })
+  }
 }
 
 // Helpers para la tabla de movimientos

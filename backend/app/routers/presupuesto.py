@@ -19,7 +19,7 @@ from app.models.usuario import Usuario
 from app.schemas.presupuesto import (
     DepositoAhorroCreate, MovimientoCreate, MovimientoOut, MovimientosPaginados, MovimientoUpdate,
     PagoDesdeAhorroCreate, PresupuestoCreate, PresupuestoOut, ResumenAnual, ResumenMensual,
-    RubroCreate, RubroOut, ValorMensualUpdate, ValorPresupuestadoUpdate,
+    RubroCreate, RubroOut, RubroVisibilidadUpdate, ValorMensualUpdate, ValorPresupuestadoUpdate,
 )
 from app.models.usuario import ModoMultimoneda, Moneda
 from app.services.presupuesto_service import (
@@ -414,6 +414,21 @@ def crear_rubro(
     db.commit()
     db.refresh(rubro)
     return rubro
+
+
+@router.patch("/rubro/{rubro_id}/visibilidad", response_model=dict)
+def cambiar_visibilidad_rubro(
+    rubro_id: int,
+    body: RubroVisibilidadUpdate,
+    current_user: Usuario = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Oculta o vuelve a mostrar un rubro sin borrarlo (conserva el histórico)."""
+    rubro = _get_rubro_or_404(rubro_id, db)
+    check_acceso_cliente(_cliente_id_de_rubro(rubro), current_user, db)
+    rubro.oculto = body.oculto
+    db.commit()
+    return {"ok": True, "oculto": rubro.oculto}
 
 
 @router.delete("/rubro/{rubro_id}", status_code=204)

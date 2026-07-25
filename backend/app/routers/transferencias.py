@@ -256,6 +256,8 @@ def checklist_mes(
     filas: list[FilaTransferencia] = []
     for cat in presupuesto.categorias:
         for rubro in cat.rubros:
+            if rubro.oculto:
+                continue
             plan = db.query(PlanTransferencia).filter(
                 PlanTransferencia.rubro_id == rubro.id, PlanTransferencia.activo.is_(True),
             ).first()
@@ -320,6 +322,8 @@ def fondeo_mes(
 
     for cat in presupuesto.categorias:
         for rubro in cat.rubros:
+            if rubro.oculto:
+                continue
             plan = db.query(PlanTransferencia).filter(
                 PlanTransferencia.rubro_id == rubro.id, PlanTransferencia.activo.is_(True),
             ).first()

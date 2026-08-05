@@ -4,7 +4,9 @@ from app.models.presupuesto import (
     CategoriaPresupuesto, MovimientoPresupuesto, NombreCategoria, Presupuesto,
     RubroPresupuesto, ValorMensual,
 )
-from app.models.transferencia import CuentaFinanciera, EjecucionTransferencia, PlanTransferencia
+from app.models.transferencia import (
+    CuentaFinanciera, EjecucionTransferencia, PlanTransferencia, TipoCuenta,
+)
 from app.models.usuario import Moneda
 
 
@@ -213,3 +215,61 @@ class TestFondeo:
         _rubro(db, cliente.id)
         r = client.get(f"/transferencias/{cliente.id}/2026/6/fondeo", headers=otro_asesor_headers)
         assert r.status_code == 403
+
+
+# ── Pago real vs. solo movimiento de dinero ───────────────────────────────────
+
+class TestCuentaComoGasto:
+    def test_solo_movimiento_no_alimenta_ejecutado(self, client, db, cliente, asesor_headers):
+        from app.models.presupuesto import MovimientoPresupuesto, ValorMensual
+        rub = _rubro(db, cliente.id, presupuestado=200000)
+        destino = CuentaFinanciera(cliente_id=cliente.id, nombre="BCR Caro", tipo=TipoCuenta.CORRIENTE)
+        db.add(destino); db.flush()
+        plan = PlanTransferencia(rubro_id=rub.id, cuenta_destino_id=destino.id, cuenta_como_gasto=False)
+        db.add(plan); db.flush()
+
+        r = client.patch(f"/transferencias/{cliente.id}/ejecucion/{plan.id}/2026/6",
+                         json={"monto_real": 180000}, headers=asesor_headers)
+        assert r.status_code == 200
+        # No cuenta como gasto: sin movimiento, sin ejecutado
+        assert db.query(MovimientoPresupuesto).filter(MovimientoPresupuesto.rubro_id == rub.id).all() == []
+        valor = db.query(ValorMensual).filter(ValorMensual.rubro_id == rub.id, ValorMensual.mes == 6).first()
+        assert valor.ejecutado is None
+        # Pero el checklist sí lleva el monto real y la diferencia
+        fila = client.get(f"/transferencias/{cliente.id}/2026/6", headers=asesor_headers).json()[0]
+        assert fila["cuenta_como_gasto"] is False
+        assert fila["monto_real"] == 180000
+        assert fila["diferencia"] == 20000
+
+    def test_default_no_gasto_para_cuenta_propia(self, client, db, cliente, asesor_headers):
+        rub = _rubro(db, cliente.id)
+        propio = CuentaFinanciera(cliente_id=cliente.id, nombre="BCR Caro", tipo=TipoCuenta.CORRIENTE)
+        db.add(propio); db.flush()
+        r = client.put(f"/transferencias/{cliente.id}/plan/{rub.id}",
+                       json={"cuenta_destino_id": propio.id}, headers=asesor_headers)
+        assert r.json()["cuenta_como_gasto"] is False
+
+    def test_default_gasto_para_pago_directo(self, client, db, cliente, asesor_headers):
+        rub = _rubro(db, cliente.id)
+        pago = CuentaFinanciera(cliente_id=cliente.id, nombre="Pago Directo", tipo=TipoCuenta.PAGO_DIRECTO)
+        db.add(pago); db.flush()
+        r = client.put(f"/transferencias/{cliente.id}/plan/{rub.id}",
+                       json={"cuenta_destino_id": pago.id}, headers=asesor_headers)
+        assert r.json()["cuenta_como_gasto"] is True
+
+    def test_cambiar_a_movimiento_borra_el_ejecutado(self, client, db, cliente, asesor_headers):
+        from app.models.presupuesto import MovimientoPresupuesto, ValorMensual
+        rub = _rubro(db, cliente.id, presupuestado=200000)
+        plan = PlanTransferencia(rubro_id=rub.id, cuenta_como_gasto=True)
+        db.add(plan); db.flush()
+        client.patch(f"/transferencias/{cliente.id}/ejecucion/{plan.id}/2026/6",
+                     json={"monto_real": 180000}, headers=asesor_headers)
+        assert len(db.query(MovimientoPresupuesto).filter(MovimientoPresupuesto.rubro_id == rub.id).all()) == 1
+
+        # Reclasificar como "solo movimiento" → se limpia el movimiento y el ejecutado
+        client.put(f"/transferencias/{cliente.id}/plan/{rub.id}",
+                   json={"cuenta_como_gasto": False}, headers=asesor_headers)
+        db.expire_all()
+        assert db.query(MovimientoPresupuesto).filter(MovimientoPresupuesto.rubro_id == rub.id).all() == []
+        valor = db.query(ValorMensual).filter(ValorMensual.rubro_id == rub.id, ValorMensual.mes == 6).first()
+        assert valor.ejecutado is None

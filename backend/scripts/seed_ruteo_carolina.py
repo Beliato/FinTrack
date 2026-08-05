@@ -236,6 +236,12 @@ def seed():
                 plan.cuenta_origen_id = cuentas_db[origen].id if origen in cuentas_db else None
                 plan.cuenta_destino_id = cuentas_db[destino].id if destino in cuentas_db else None
                 plan.dia_pago = dia
+                # Default inteligente: destino cuenta propia/ahorro = solo movimiento.
+                dest = cuentas_db.get(destino)
+                plan.cuenta_como_gasto = (
+                    dest.tipo not in (TipoCuenta.PLANILLA, TipoCuenta.CORRIENTE, TipoCuenta.AHORRO)
+                    if dest else True
+                )
 
         if not DRY_RUN:
             db.commit()

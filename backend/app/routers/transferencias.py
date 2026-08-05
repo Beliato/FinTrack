@@ -78,6 +78,8 @@ class PlanUpsert(BaseModel):
     cuenta_origen_id: int | None = None
     cuenta_destino_id: int | None = None
     dia_pago: int | None = Field(default=None, ge=1, le=31)
+    # None → el backend deriva un default según el tipo de la cuenta destino.
+    cuenta_como_gasto: bool | None = None
 
 
 class EjecucionPatch(BaseModel):
@@ -96,6 +98,7 @@ class FilaTransferencia(BaseModel):
     cuenta_destino_id: int | None
     cuenta_destino_nombre: str | None
     dia_pago: int | None
+    cuenta_como_gasto: bool
     presupuestado: float
     efectuada: bool
     monto_real: float | None
@@ -115,6 +118,17 @@ def _get_cuenta_del_cliente(cuenta_id: int, cliente_id: int, db: Session) -> Cue
 
 def _cliente_id_de_plan(plan: PlanTransferencia) -> int:
     return plan.rubro.categoria.presupuesto.cliente_id
+
+
+# Default inteligente: un destino que es cuenta propia o de ahorro se asume
+# "solo movimiento de dinero" (no gasto); pago directo / tarjeta / efectivo sí.
+_TIPOS_NO_GASTO = {TipoCuenta.PLANILLA, TipoCuenta.CORRIENTE, TipoCuenta.AHORRO}
+
+
+def _default_cuenta_como_gasto(destino: CuentaFinanciera | None) -> bool:
+    if destino is None:
+        return True
+    return destino.tipo not in _TIPOS_NO_GASTO
 
 
 def _valor_mes(rubro: RubroPresupuesto, mes: int) -> ValorMensual | None:
@@ -221,16 +235,38 @@ def upsert_plan(
         if cuenta_id is not None:
             _get_cuenta_del_cliente(cuenta_id, cliente_id, db)
 
+    destino = (
+        db.query(CuentaFinanciera).filter(CuentaFinanciera.id == body.cuenta_destino_id).first()
+        if body.cuenta_destino_id is not None else None
+    )
+
     plan = db.query(PlanTransferencia).filter(PlanTransferencia.rubro_id == rubro_id).first()
-    if plan is None:
+    es_nuevo = plan is None
+    flag_anterior = None if es_nuevo else plan.cuenta_como_gasto
+    if es_nuevo:
         plan = PlanTransferencia(rubro_id=rubro_id)
         db.add(plan)
+
     plan.cuenta_origen_id = body.cuenta_origen_id
     plan.cuenta_destino_id = body.cuenta_destino_id
     plan.dia_pago = body.dia_pago
+    if body.cuenta_como_gasto is not None:
+        plan.cuenta_como_gasto = body.cuenta_como_gasto
+    elif es_nuevo:
+        plan.cuenta_como_gasto = _default_cuenta_como_gasto(destino)
+    db.flush()
+
+    # Si cambió si cuenta o no como gasto, re-sincronizar los movimientos de las
+    # ejecuciones ya registradas (crear los que ahora sí cuentan, borrar los que
+    # ya no) y recalcular el ejecutado afectado.
+    if not es_nuevo and flag_anterior != plan.cuenta_como_gasto:
+        for e in plan.ejecuciones:
+            _sincronizar_movimiento(e, plan.rubro_id, e.anio, e.mes, plan.dia_pago, plan.cuenta_como_gasto, db)
+            _recalcular_ejecutado(plan.rubro_id, e.mes, db)
+
     db.commit()
     db.refresh(plan)
-    return {"ok": True, "plan_id": plan.id}
+    return {"ok": True, "plan_id": plan.id, "cuenta_como_gasto": plan.cuenta_como_gasto}
 
 
 # ── Checklist mensual ───────────────────────────────────────────────────────────
@@ -285,6 +321,7 @@ def checklist_mes(
                 cuenta_destino_id=plan.cuenta_destino_id,
                 cuenta_destino_nombre=plan.cuenta_destino.nombre if plan.cuenta_destino else None,
                 dia_pago=plan.dia_pago,
+                cuenta_como_gasto=plan.cuenta_como_gasto,
                 presupuestado=round(presupuestado, 2),
                 efectuada=bool(ejec.efectuada) if ejec else False,
                 monto_real=monto_real,
@@ -418,7 +455,7 @@ def patch_ejecucion(
     rubro_id = plan.rubro_id
     if "monto_real" in fields:
         ejec.monto_real = body.monto_real
-        _sincronizar_movimiento(ejec, rubro_id, anio, mes, plan.dia_pago, db)
+        _sincronizar_movimiento(ejec, rubro_id, anio, mes, plan.dia_pago, plan.cuenta_como_gasto, db)
         _recalcular_ejecutado(rubro_id, mes, db)
 
     db.commit()
@@ -431,18 +468,22 @@ def patch_ejecucion(
 
 def _sincronizar_movimiento(
     ejec: EjecucionTransferencia, rubro_id: int, anio: int, mes: int,
-    dia_pago: int | None, db: Session,
+    dia_pago: int | None, cuenta_como_gasto: bool, db: Session,
 ) -> None:
     """Crea / actualiza / borra el MovimientoPresupuesto que materializa el monto
-    real de la ejecución, manteniendo el ejecutado en una sola fuente de verdad."""
+    real de la ejecución, manteniendo el ejecutado en una sola fuente de verdad.
+
+    Si el ruteo es solo movimiento de dinero (cuenta_como_gasto=False), no se
+    crea ningún movimiento: la transferencia se lleva en el checklist y el
+    fondeo, pero no cuenta como gasto del presupuesto."""
     mov = None
     if ejec.movimiento_id is not None:
         mov = db.query(MovimientoPresupuesto).filter(
             MovimientoPresupuesto.id == ejec.movimiento_id
         ).first()
 
-    if ejec.monto_real is None:
-        # Se limpió el monto real → eliminar el movimiento espejo.
+    if ejec.monto_real is None or not cuenta_como_gasto:
+        # Sin monto real, o es solo movimiento de dinero → sin movimiento espejo.
         if mov is not None:
             db.delete(mov)
         ejec.movimiento_id = None

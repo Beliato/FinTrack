@@ -91,6 +91,7 @@ export interface FilaTransferencia {
   cuenta_destino_id: number | null
   cuenta_destino_nombre: string | null
   dia_pago: number | null
+  cuenta_como_gasto: boolean
   presupuestado: number
   efectuada: boolean
   monto_real: number | null

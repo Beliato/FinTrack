@@ -105,7 +105,12 @@
                     @update:model-value="toggleEfectuada(fila, $event)"
                   />
                 </td>
-                <td class="px-3 py-2 text-gray-800 dark:text-gray-200">{{ fila.rubro_nombre }}</td>
+                <td class="px-3 py-2 text-gray-800 dark:text-gray-200">
+                  {{ fila.rubro_nombre }}
+                  <UTooltip v-if="!fila.cuenta_como_gasto" text="Solo movimiento de dinero: no cuenta como gasto del presupuesto">
+                    <UBadge color="blue" variant="subtle" size="xs" class="ml-1">movimiento</UBadge>
+                  </UTooltip>
+                </td>
                 <td class="px-2 py-2 text-center text-gray-500 dark:text-gray-400">{{ fila.dia_pago ?? '—' }}</td>
                 <td class="px-3 py-2 text-right text-gray-600 dark:text-gray-300">{{ fmt(fila.presupuestado) }}</td>
                 <td class="px-3 py-2 text-right">
@@ -213,7 +218,12 @@
                 <th scope="col" class="text-left py-2 pr-2 font-medium">Rubro</th>
                 <th scope="col" class="text-left py-2 px-1 font-medium">Origen</th>
                 <th scope="col" class="text-left py-2 px-1 font-medium">Destino</th>
-                <th scope="col" class="text-center py-2 pl-1 font-medium w-16">Día</th>
+                <th scope="col" class="text-center py-2 px-1 font-medium w-14">Día</th>
+                <th scope="col" class="text-center py-2 pl-1 font-medium w-16">
+                  <UTooltip text="Es un pago real (cuenta como gasto). Desmarcá si es solo mover dinero entre cuentas.">
+                    <span class="cursor-help underline decoration-dotted">Gasto</span>
+                  </UTooltip>
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -228,8 +238,11 @@
                 <td class="py-1.5 px-1">
                   <USelect v-model="r.cuenta_destino_id" :options="opcionesCuentaSelect" value-attribute="value" option-attribute="label" size="2xs" />
                 </td>
-                <td class="py-1.5 pl-1">
+                <td class="py-1.5 px-1">
                   <UInput v-model.number="r.dia_pago" type="number" size="2xs" placeholder="—" class="w-14" />
+                </td>
+                <td class="py-1.5 pl-1 text-center">
+                  <UCheckbox v-model="r.cuenta_como_gasto" :aria-label="`${r.rubro_nombre} cuenta como gasto`" />
                 </td>
               </tr>
             </tbody>
@@ -434,6 +447,7 @@ interface RubroRuteo {
   cuenta_origen_id: number
   cuenta_destino_id: number
   dia_pago: number | undefined
+  cuenta_como_gasto: boolean
 }
 
 const modalRuteo = ref(false)
@@ -468,6 +482,7 @@ async function abrirRuteo() {
             cuenta_origen_id: ex?.cuenta_origen_id ?? 0,
             cuenta_destino_id: ex?.cuenta_destino_id ?? 0,
             dia_pago: ex?.dia_pago ?? undefined,
+            cuenta_como_gasto: ex?.cuenta_como_gasto ?? true,
           })
         }
       }
@@ -490,6 +505,7 @@ async function guardarRuteo() {
         cuenta_origen_id: r.cuenta_origen_id || null,
         cuenta_destino_id: r.cuenta_destino_id || null,
         dia_pago: r.dia_pago ?? null,
+        cuenta_como_gasto: r.cuenta_como_gasto,
       })
     ))
     modalRuteo.value = false

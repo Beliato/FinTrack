@@ -64,6 +64,12 @@ class PlanTransferencia(Base):
         ForeignKey("cuentas_financieras.id"), nullable=True
     )
     dia_pago: Mapped[int | None] = mapped_column(Integer, nullable=True)  # 1-31
+    # True: la transferencia es un pago real → su monto real alimenta el ejecutado
+    # del rubro. False: es solo mover dinero entre cuentas (tesorería) → se lleva
+    # en el checklist y el fondeo, pero NO cuenta como gasto del presupuesto.
+    cuenta_como_gasto: Mapped[bool] = mapped_column(
+        Boolean, default=True, server_default="true", nullable=False
+    )
     activo: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true", nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)

@@ -9,6 +9,10 @@ from app.models.usuario import Moneda
 
 
 class NombreCategoria(str, enum.Enum):
+    """Catálogo de categorías "de fábrica". Ya NO restringe lo que se guarda:
+    el nombre de una categoría es texto libre (ver CategoriaPresupuesto.nombre).
+    Se conserva para la plantilla, el onboarding y para derivar el tipo por
+    defecto de las categorías integradas."""
     INGRESOS = "INGRESOS"
     AHORROS_PROVISIONES = "AHORROS_PROVISIONES"
     VIVIENDA = "VIVIENDA"
@@ -22,6 +26,26 @@ class NombreCategoria(str, enum.Enum):
     REGALOS = "REGALOS"
     OTROS = "OTROS"
     IMPREVISTOS = "IMPREVISTOS"
+
+
+class TipoCategoria(str, enum.Enum):
+    """Clasificación de una categoría para el cálculo del saldo del mes
+    (saldo = ingresos − ahorros − gastos). Reemplaza a la señal que antes daba
+    el nombre fijo, ahora que el nombre es libre."""
+    INGRESO = "INGRESO"
+    AHORRO = "AHORRO"
+    GASTO = "GASTO"
+
+
+def tipo_categoria_default(nombre) -> "TipoCategoria":
+    """Tipo por defecto a partir del nombre (sirve para las categorías de
+    fábrica; las personalizadas caen en GASTO)."""
+    val = nombre.value if hasattr(nombre, "value") else (nombre or "")
+    if val == NombreCategoria.INGRESOS.value:
+        return TipoCategoria.INGRESO
+    if val == NombreCategoria.AHORROS_PROVISIONES.value:
+        return TipoCategoria.AHORRO
+    return TipoCategoria.GASTO
 
 
 class Presupuesto(Base):
@@ -47,8 +71,24 @@ class CategoriaPresupuesto(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     presupuesto_id: Mapped[int] = mapped_column(ForeignKey("presupuestos.id"))
-    nombre: Mapped[NombreCategoria] = mapped_column(Enum(NombreCategoria))
+    # Nombre libre. Las categorías de fábrica guardan el valor de NombreCategoria
+    # (p.ej. "VIVIENDA"); las personalizadas guardan su nombre tal cual ("Bebé").
+    nombre: Mapped[str] = mapped_column(String(100))
+    # Clasificación para los cálculos (ingreso / ahorro / gasto).
+    tipo: Mapped[TipoCategoria] = mapped_column(
+        Enum(TipoCategoria), default=TipoCategoria.GASTO, server_default="GASTO", nullable=False
+    )
     orden: Mapped[int] = mapped_column(Integer, default=0)
+
+    def __init__(self, **kw):
+        # Normaliza un nombre de fábrica (enum) a texto y, si no se indicó el
+        # tipo, lo deriva del nombre. Un tipo explícito siempre manda.
+        nombre = kw.get("nombre")
+        if isinstance(nombre, NombreCategoria):
+            kw["nombre"] = nombre.value
+        if kw.get("tipo") is None and nombre is not None:
+            kw["tipo"] = tipo_categoria_default(nombre)
+        super().__init__(**kw)
 
     presupuesto: Mapped["Presupuesto"] = relationship(back_populates="categorias")
     rubros: Mapped[list["RubroPresupuesto"]] = relationship(

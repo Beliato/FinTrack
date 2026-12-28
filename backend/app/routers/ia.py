@@ -142,7 +142,7 @@ def _contexto_narrativo(presupuesto: Presupuesto, mes: int) -> dict:
         if pres_cat > 0 or ejec_cat > 0:
             diff_pct = round(((ejec_cat - pres_cat) / pres_cat * 100), 1) if pres_cat > 0 else None
             categorias_detalle.append({
-                "categoria": CATEGORIA_LABELS.get(cat.nombre.value, cat.nombre.value),
+                "categoria": CATEGORIA_LABELS.get(cat.nombre, cat.nombre),
                 "presupuestado": round(pres_cat, 2),
                 "ejecutado": round(ejec_cat, 2),
                 "diferencia_pct": diff_pct,

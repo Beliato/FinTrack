@@ -153,17 +153,37 @@
       <div v-for="cat in categoriasVisibles" :key="cat.id">
         <UCard>
           <template #header>
-            <button
-              class="flex items-center justify-between w-full text-left"
-              :aria-expanded="abiertos.has(cat.id)"
-              :aria-controls="`cat-table-${cat.id}`"
-              @click="toggle(cat.id)"
-            >
-              <h3 class="text-sm font-bold text-gray-800 dark:text-gray-200 uppercase tracking-wide">
-                {{ CATEGORIA_LABELS[cat.nombre] ?? cat.nombre }}
-              </h3>
-              <UIcon :name="abiertos.has(cat.id) ? 'i-heroicons-chevron-up' : 'i-heroicons-chevron-down'" class="w-4 h-4 text-gray-400" aria-hidden="true" />
-            </button>
+            <div class="flex items-center justify-between gap-2 w-full">
+              <!-- Renombrando -->
+              <div v-if="renombrandoCat === cat.id" class="flex items-center gap-2 flex-1">
+                <UInput v-model="nombreCatEdit" size="xs" class="flex-1" autofocus @keydown="onKeydownRenombrar($event, cat.id)" @click.stop />
+                <UButton size="2xs" :loading="guardandoCat" @click.stop="confirmarRenombrar(cat.id)">Guardar</UButton>
+                <UButton size="2xs" variant="ghost" color="gray" @click.stop="renombrandoCat = null">Cancelar</UButton>
+              </div>
+              <!-- Normal -->
+              <template v-else>
+                <button
+                  class="flex items-center gap-2 text-left min-w-0 flex-1"
+                  :aria-expanded="abiertos.has(cat.id)"
+                  :aria-controls="`cat-table-${cat.id}`"
+                  @click="toggle(cat.id)"
+                >
+                  <h3 class="text-sm font-bold text-gray-800 dark:text-gray-200 uppercase tracking-wide truncate">
+                    {{ CATEGORIA_LABELS[cat.nombre] ?? cat.nombre }}
+                  </h3>
+                  <UIcon :name="abiertos.has(cat.id) ? 'i-heroicons-chevron-up' : 'i-heroicons-chevron-down'" class="w-4 h-4 text-gray-400 shrink-0" aria-hidden="true" />
+                </button>
+                <UButton
+                  v-if="modoEdicion"
+                  size="2xs"
+                  variant="ghost"
+                  color="gray"
+                  icon="i-heroicons-pencil"
+                  :aria-label="`Renombrar categoría ${CATEGORIA_LABELS[cat.nombre] ?? cat.nombre}`"
+                  @click.stop="iniciarRenombrar(cat)"
+                />
+              </template>
+            </div>
           </template>
 
           <div v-if="abiertos.has(cat.id)" :id="`cat-table-${cat.id}`" class="overflow-x-auto">
@@ -281,6 +301,34 @@
           </div>
         </UCard>
       </div>
+
+      <!-- Agregar categoría (solo modo edición) -->
+      <UCard v-if="modoEdicion">
+        <div v-if="agregandoCategoria" class="flex flex-wrap items-end gap-2">
+          <UFormGroup label="Nombre de la categoría" class="flex-1 min-w-[180px]">
+            <UInput v-model="nuevaCategoria.nombre" size="sm" placeholder="Ej. Bebé" class="w-full" @keydown.enter="confirmarCategoria" />
+          </UFormGroup>
+          <UFormGroup label="Tipo">
+            <USelect
+              v-model="nuevaCategoria.tipo"
+              size="sm"
+              :options="[{ label: 'Gasto', value: 'GASTO' }, { label: 'Ingreso', value: 'INGRESO' }, { label: 'Ahorro', value: 'AHORRO' }]"
+              value-attribute="value"
+              option-attribute="label"
+            />
+          </UFormGroup>
+          <UButton size="sm" :loading="guardandoCat" :disabled="!nuevaCategoria.nombre.trim()" @click="confirmarCategoria">Agregar</UButton>
+          <UButton size="sm" variant="ghost" color="gray" @click="agregandoCategoria = false">Cancelar</UButton>
+        </div>
+        <button
+          v-else
+          class="text-sm text-primary-500 hover:text-primary-700 flex items-center gap-1"
+          @click="iniciarAgregarCategoria"
+        >
+          <UIcon name="i-heroicons-plus-circle" class="w-4 h-4" />
+          Agregar categoría
+        </button>
+      </UCard>
 
       <!-- Donut distribución de gastos -->
       <UCard v-if="!modoEdicion && mesSeleccionado && presupuesto">
@@ -480,7 +528,7 @@
 </template>
 
 <script setup lang="ts">
-import type { Bolsillo, Moneda, MovimientoPresupuesto, MovimientosPaginados, Presupuesto, RecurrenciaCustom, ResumenAnual, Rubro, ValorMensual } from '~/types/api'
+import type { Bolsillo, Categoria, Moneda, MovimientoPresupuesto, MovimientosPaginados, Presupuesto, RecurrenciaCustom, ResumenAnual, Rubro, TipoCategoria, ValorMensual } from '~/types/api'
 
 const route = useRoute()
 const anio = Number(route.params.anio)
@@ -827,6 +875,62 @@ async function confirmarRubro(catId: number) {
   const cat = presupuesto.value?.categorias.find(c => c.id === catId)
   if (cat) cat.rubros.push(rub)
   agregandoRubro.value = null
+}
+
+// ── Categorías: renombrar y agregar ─────────────────────────────────────────────
+const renombrandoCat = ref<number | null>(null)
+const nombreCatEdit = ref('')
+const guardandoCat = ref(false)
+const agregandoCategoria = ref(false)
+const nuevaCategoria = reactive({ nombre: '', tipo: 'GASTO' as TipoCategoria })
+
+function iniciarRenombrar(cat: Categoria) {
+  renombrandoCat.value = cat.id
+  nombreCatEdit.value = CATEGORIA_LABELS[cat.nombre] ?? cat.nombre
+}
+
+function onKeydownRenombrar(e: KeyboardEvent, catId: number) {
+  if (e.key === 'Enter') confirmarRenombrar(catId)
+  else if (e.key === 'Escape') renombrandoCat.value = null
+}
+
+async function confirmarRenombrar(catId: number) {
+  const nombre = nombreCatEdit.value.trim()
+  if (!nombre) return
+  guardandoCat.value = true
+  try {
+    const actualizada = await patch<Categoria>(`/presupuesto/categoria/${catId}`, { nombre })
+    const cat = presupuesto.value?.categorias.find(c => c.id === catId)
+    if (cat) cat.nombre = actualizada.nombre
+    renombrandoCat.value = null
+  } catch (e: unknown) {
+    toast.add({ title: 'No se pudo renombrar', description: e instanceof Error ? e.message : undefined, color: 'red', icon: 'i-heroicons-exclamation-triangle' })
+  } finally {
+    guardandoCat.value = false
+  }
+}
+
+function iniciarAgregarCategoria() {
+  agregandoCategoria.value = true
+  nuevaCategoria.nombre = ''
+  nuevaCategoria.tipo = 'GASTO'
+}
+
+async function confirmarCategoria() {
+  const nombre = nuevaCategoria.nombre.trim()
+  if (!nombre) return
+  guardandoCat.value = true
+  try {
+    const cat = await post<Categoria>(`/presupuesto/${clienteIdActual}/${anio}/categoria`, { nombre, tipo: nuevaCategoria.tipo })
+    cat.rubros = cat.rubros ?? []
+    presupuesto.value?.categorias.push(cat)
+    abiertos.value.add(cat.id)
+    agregandoCategoria.value = false
+  } catch (e: unknown) {
+    toast.add({ title: 'No se pudo agregar la categoría', description: e instanceof Error ? e.message : undefined, color: 'red', icon: 'i-heroicons-exclamation-triangle' })
+  } finally {
+    guardandoCat.value = false
+  }
 }
 
 async function cargar(cid: number) {

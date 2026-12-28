@@ -33,6 +33,7 @@
         v-for="p in presupuestos"
         :key="p.anio"
         :to="`/presupuesto/${p.anio}`"
+        class="relative block group"
       >
         <UCard class="hover:shadow-md transition-shadow cursor-pointer w-40 text-center">
           <p class="text-2xl font-bold text-primary-600 dark:text-primary-400">{{ p.anio }}</p>
@@ -41,6 +42,13 @@
           </UBadge>
           <p class="text-xs text-gray-400 dark:text-gray-500 mt-1">Ver presupuesto</p>
         </UCard>
+        <button
+          class="absolute top-1.5 right-1.5 p-1.5 rounded-md text-gray-300 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors sm:opacity-0 sm:group-hover:opacity-100"
+          :aria-label="`Borrar presupuesto ${p.anio}`"
+          @click.stop.prevent="borrarAnio(p)"
+        >
+          <UIcon name="i-heroicons-trash" class="w-4 h-4" aria-hidden="true" />
+        </button>
       </NuxtLink>
     </div>
 
@@ -147,8 +155,9 @@
 <script setup lang="ts">
 import type { Moneda, Presupuesto } from '~/types/api'
 
-const { get, put, post } = useApi()
+const { get, put, post, del } = useApi()
 const { resolver: resolverClienteId } = useClienteId()
+const { confirmEliminar } = useConfirm()
 
 const loading = ref(true)
 const presupuestos = ref<Presupuesto[]>([])
@@ -169,6 +178,25 @@ const formNuevo = reactive({
 const anioClonarOrigen = computed(() =>
   presupuestos.value.length ? Math.max(...presupuestos.value.map(p => p.anio)) : null
 )
+
+async function borrarAnio(p: Presupuesto) {
+  const ok = await confirmEliminar(
+    `el presupuesto ${p.anio} completo: se borran sus rubros, montos, movimientos y cierres de ese año. No se puede deshacer`
+  )
+  if (!ok) return
+  try {
+    await del(`/presupuesto/${clienteId.value}/${p.anio}`)
+    presupuestos.value = presupuestos.value.filter(x => x.anio !== p.anio)
+    toast.add({ title: `Presupuesto ${p.anio} eliminado`, color: 'green', icon: 'i-heroicons-check-circle' })
+  } catch (e: unknown) {
+    toast.add({
+      title: 'No se pudo eliminar',
+      description: e instanceof Error ? e.message : undefined,
+      color: 'red',
+      icon: 'i-heroicons-exclamation-triangle',
+    })
+  }
+}
 
 async function cargar() {
   try {

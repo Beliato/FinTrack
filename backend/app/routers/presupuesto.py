@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.deps import check_acceso_cliente, get_current_user
 from app.models.ahorro import BolsilloAhorro, MovimientoAhorro
+from app.models.cierre import CierreMes
 from app.models.presupuesto import (
     CategoriaPresupuesto, MovimientoPresupuesto, NombreCategoria,
     Presupuesto, RubroPresupuesto, TipoCategoria, TipoMovimiento, ValorMensual
@@ -1116,4 +1117,49 @@ def resumen_anual(
         raise HTTPException(status_code=404, detail="Presupuesto no encontrado")
 
     return calcular_resumen_anual(presupuesto)
+
+
+# Definido al final a propósito: la ruta /{cliente_id}/{anio} es un comodín de
+# dos segmentos que, si se declarara antes, taparía a /rubro/{id}, /movimiento/{id}
+# y demás rutas de dos segmentos. FastAPI resuelve por orden, así que va de último.
+@router.delete("/{cliente_id}/{anio}", status_code=204)
+def eliminar_presupuesto(
+    cliente_id: int,
+    anio: int,
+    current_user: Usuario = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Borra por completo el presupuesto de un año: categorías, rubros, valores,
+    movimientos, el ruteo de transferencias de esos rubros y los cierres de ese
+    año. Operación destructiva e irreversible."""
+    check_acceso_cliente(cliente_id, current_user, db)
+    presupuesto = db.query(Presupuesto).filter(
+        Presupuesto.cliente_id == cliente_id,
+        Presupuesto.anio == anio,
+    ).first()
+    if not presupuesto:
+        raise HTTPException(status_code=404, detail="Presupuesto no encontrado")
+
+    rubro_ids = [r.id for cat in presupuesto.categorias for r in cat.rubros]
+    if rubro_ids:
+        # Los movimientos de ahorro espejo no tienen cascada por FK: se borran
+        # primero para no violar la restricción al eliminar los movimientos.
+        mov_ids = [
+            m.id for m in db.query(MovimientoPresupuesto.id)
+            .filter(MovimientoPresupuesto.rubro_id.in_(rubro_ids)).all()
+        ]
+        if mov_ids:
+            db.query(MovimientoAhorro).filter(
+                MovimientoAhorro.movimiento_presupuesto_id.in_(mov_ids)
+            ).delete(synchronize_session=False)
+
+    # Los cierres no cuelgan del presupuesto por FK: se borran aparte.
+    db.query(CierreMes).filter(
+        CierreMes.cliente_id == cliente_id, CierreMes.anio == anio
+    ).delete(synchronize_session=False)
+
+    # El resto (categorías, rubros, valores, movimientos, planes y ejecuciones)
+    # cae por cascada ORM/BD al borrar el presupuesto.
+    db.delete(presupuesto)
+    db.commit()
 

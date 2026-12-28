@@ -15,6 +15,7 @@ from app.models.presupuesto import (
     CategoriaPresupuesto, MovimientoPresupuesto, NombreCategoria,
     Presupuesto, RubroPresupuesto, TipoMovimiento, ValorMensual
 )
+from app.models.transferencia import PlanTransferencia
 from app.models.usuario import Usuario
 from app.schemas.presupuesto import (
     DepositoAhorroCreate, MovimientoCreate, MovimientoOut, MovimientosPaginados, MovimientoUpdate,
@@ -262,6 +263,85 @@ def crear_desde_plantilla(
     db.commit()
     db.refresh(presupuesto)
     return presupuesto
+
+
+class ClonarPresupuestoBody(BaseModel):
+    """Opciones para clonar un presupuesto a otro año."""
+    # Copiar los montos presupuestados del año origen como punto de partida.
+    copiar_montos: bool = True
+
+
+@router.post("/{cliente_id}/{anio_origen}/clonar-a/{anio_destino}", response_model=PresupuestoOut, status_code=201)
+def clonar_presupuesto(
+    cliente_id: int,
+    anio_origen: int,
+    anio_destino: int,
+    body: ClonarPresupuestoBody = ClonarPresupuestoBody(),
+    current_user: Usuario = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Crea el presupuesto de `anio_destino` clonando la estructura de `anio_origen`:
+    categorías, rubros (incluyendo su estado oculto) y el ruteo de transferencias
+    de cada rubro. Opcionalmente copia los montos presupuestados como base. No
+    copia el ejecutado (son datos reales de cada año). Permite preparar el año
+    nuevo sin tener que cerrar diciembre."""
+    check_acceso_cliente(cliente_id, current_user, db)
+
+    origen = db.query(Presupuesto).filter(
+        Presupuesto.cliente_id == cliente_id,
+        Presupuesto.anio == anio_origen,
+    ).first()
+    if not origen:
+        raise HTTPException(status_code=404, detail=f"No existe un presupuesto para {anio_origen}")
+
+    existente = db.query(Presupuesto).filter(
+        Presupuesto.cliente_id == cliente_id,
+        Presupuesto.anio == anio_destino,
+    ).first()
+    if existente:
+        raise HTTPException(status_code=409, detail=f"Ya existe un presupuesto para {anio_destino}")
+
+    nuevo = Presupuesto(cliente_id=cliente_id, anio=anio_destino, moneda=origen.moneda)
+    db.add(nuevo)
+    db.flush()
+
+    for cat in origen.categorias:
+        nueva_cat = CategoriaPresupuesto(
+            presupuesto_id=nuevo.id, nombre=cat.nombre, orden=cat.orden
+        )
+        db.add(nueva_cat)
+        db.flush()
+        for rub in cat.rubros:
+            nuevo_rub = RubroPresupuesto(
+                categoria_id=nueva_cat.id, nombre=rub.nombre, orden=rub.orden, oculto=rub.oculto
+            )
+            db.add(nuevo_rub)
+            db.flush()
+
+            if body.copiar_montos:
+                for v in rub.valores:
+                    if v.presupuestado is not None:
+                        db.add(ValorMensual(
+                            rubro_id=nuevo_rub.id, mes=v.mes, presupuestado=v.presupuestado
+                        ))
+
+            # Clonar el ruteo de transferencias del rubro (si tiene).
+            plan = db.query(PlanTransferencia).filter(
+                PlanTransferencia.rubro_id == rub.id
+            ).first()
+            if plan is not None:
+                db.add(PlanTransferencia(
+                    rubro_id=nuevo_rub.id,
+                    cuenta_origen_id=plan.cuenta_origen_id,
+                    cuenta_destino_id=plan.cuenta_destino_id,
+                    dia_pago=plan.dia_pago,
+                    cuenta_como_gasto=plan.cuenta_como_gasto,
+                    activo=plan.activo,
+                ))
+
+    db.commit()
+    db.refresh(nuevo)
+    return nuevo
 
 
 class RubroOnboarding(BaseModel):

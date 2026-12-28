@@ -54,7 +54,7 @@
           <UFormGroup label="Año">
             <UInput v-model.number="formNuevo.anio" type="number" :placeholder="String(new Date().getFullYear())" class="w-full" />
           </UFormGroup>
-          <UFormGroup label="Moneda">
+          <UFormGroup v-if="formNuevo.fuente !== 'clonar'" label="Moneda">
             <USelect
               v-model="formNuevo.moneda"
               :options="[{ label: 'Colones (₡)', value: 'CRC' }, { label: 'Dólares ($)', value: 'USD' }]"
@@ -62,33 +62,55 @@
             />
           </UFormGroup>
 
-          <!-- Toggle vacío / plantilla -->
-          <div class="grid grid-cols-2 gap-2 pt-1">
+          <!-- Fuente: clonar / plantilla / vacío -->
+          <div class="grid gap-2 pt-1" :class="anioClonarOrigen ? 'grid-cols-3' : 'grid-cols-2'">
             <button
+              v-if="anioClonarOrigen"
               class="flex flex-col items-center gap-1.5 p-3 rounded-lg border-2 transition-colors text-sm"
-              :class="!formNuevo.usarPlantilla
+              :class="formNuevo.fuente === 'clonar'
                 ? 'border-primary-500 bg-primary-50 dark:bg-primary-900/20 text-primary-700 dark:text-primary-300'
                 : 'border-gray-200 dark:border-gray-700 text-gray-500 hover:border-gray-300'"
-              @click="formNuevo.usarPlantilla = false"
+              @click="formNuevo.fuente = 'clonar'"
+            >
+              <UIcon name="i-heroicons-document-duplicate" class="w-5 h-5" />
+              <span class="font-medium">Clonar año</span>
+              <span class="text-xs opacity-70">Copia tu {{ anioClonarOrigen }}</span>
+            </button>
+            <button
+              class="flex flex-col items-center gap-1.5 p-3 rounded-lg border-2 transition-colors text-sm"
+              :class="formNuevo.fuente === 'plantilla'
+                ? 'border-primary-500 bg-primary-50 dark:bg-primary-900/20 text-primary-700 dark:text-primary-300'
+                : 'border-gray-200 dark:border-gray-700 text-gray-500 hover:border-gray-300'"
+              @click="formNuevo.fuente = 'plantilla'"
+            >
+              <UIcon name="i-heroicons-sparkles" class="w-5 h-5" />
+              <span class="font-medium">Plantilla</span>
+              <span class="text-xs opacity-70">Rubros típicos</span>
+            </button>
+            <button
+              class="flex flex-col items-center gap-1.5 p-3 rounded-lg border-2 transition-colors text-sm"
+              :class="formNuevo.fuente === 'vacio'
+                ? 'border-primary-500 bg-primary-50 dark:bg-primary-900/20 text-primary-700 dark:text-primary-300'
+                : 'border-gray-200 dark:border-gray-700 text-gray-500 hover:border-gray-300'"
+              @click="formNuevo.fuente = 'vacio'"
             >
               <UIcon name="i-heroicons-document" class="w-5 h-5" />
               <span class="font-medium">Vacío</span>
-              <span class="text-xs opacity-70">Agrego los rubros yo</span>
-            </button>
-            <button
-              class="flex flex-col items-center gap-1.5 p-3 rounded-lg border-2 transition-colors text-sm"
-              :class="formNuevo.usarPlantilla
-                ? 'border-primary-500 bg-primary-50 dark:bg-primary-900/20 text-primary-700 dark:text-primary-300'
-                : 'border-gray-200 dark:border-gray-700 text-gray-500 hover:border-gray-300'"
-              @click="formNuevo.usarPlantilla = true"
-            >
-              <UIcon name="i-heroicons-sparkles" class="w-5 h-5" />
-              <span class="font-medium">Desde plantilla</span>
-              <span class="text-xs opacity-70">Rubros típicos ya incluidos</span>
+              <span class="text-xs opacity-70">Los agrego yo</span>
             </button>
           </div>
 
-          <p v-if="formNuevo.usarPlantilla" class="text-xs text-gray-500 dark:text-gray-400 bg-gray-50 dark:bg-gray-800 rounded-lg p-3">
+          <!-- Panel: clonar año -->
+          <div v-if="formNuevo.fuente === 'clonar'" class="space-y-2">
+            <p class="text-xs text-gray-500 dark:text-gray-400 bg-gray-50 dark:bg-gray-800 rounded-lg p-3">
+              Se clona la estructura de <strong>{{ anioClonarOrigen }}</strong>: categorías, rubros
+              (incluidos los ocultos) y el ruteo de transferencias de cada rubro. No se copia el ejecutado.
+              Ideal para arrancar el año nuevo sin cerrar diciembre.
+            </p>
+            <UCheckbox v-model="formNuevo.copiarMontos" label="Copiar también los montos presupuestados como punto de partida" />
+          </div>
+
+          <p v-else-if="formNuevo.fuente === 'plantilla'" class="text-xs text-gray-500 dark:text-gray-400 bg-gray-50 dark:bg-gray-800 rounded-lg p-3">
             Se crearán las 13 categorías con rubros predefinidos (ingresos, vivienda, servicios, alimentación, etc.).
             Podés editar, agregar o eliminar cualquier rubro después.
           </p>
@@ -118,15 +140,28 @@ const clienteId = ref(0)
 const modalNuevo = ref(false)
 const creando = ref(false)
 
+const toast = useToast()
+
 const formNuevo = reactive({
   anio: new Date().getFullYear(),
   moneda: 'CRC' as Moneda,
-  usarPlantilla: true,
+  fuente: 'plantilla' as 'clonar' | 'plantilla' | 'vacio',
+  copiarMontos: true,
 })
+
+// Año más reciente ya existente: fuente para "Clonar año".
+const anioClonarOrigen = computed(() =>
+  presupuestos.value.length ? Math.max(...presupuestos.value.map(p => p.anio)) : null
+)
 
 async function cargar() {
   try {
     presupuestos.value = await get<Presupuesto[]>(`/presupuesto/${clienteId.value}/lista`)
+    // Si ya hay años, por defecto proponemos crear el siguiente clonándolo.
+    if (anioClonarOrigen.value) {
+      formNuevo.anio = anioClonarOrigen.value + 1
+      formNuevo.fuente = 'clonar'
+    }
   } finally {
     loading.value = false
   }
@@ -137,7 +172,12 @@ async function crearPresupuesto() {
   creando.value = true
   try {
     let nuevo: Presupuesto
-    if (formNuevo.usarPlantilla) {
+    if (formNuevo.fuente === 'clonar' && anioClonarOrigen.value) {
+      nuevo = await post<Presupuesto>(
+        `/presupuesto/${clienteId.value}/${anioClonarOrigen.value}/clonar-a/${formNuevo.anio}`,
+        { copiar_montos: formNuevo.copiarMontos }
+      )
+    } else if (formNuevo.fuente === 'plantilla') {
       nuevo = await post<Presupuesto>(
         `/presupuesto/${clienteId.value}/${formNuevo.anio}/desde-plantilla?moneda=${formNuevo.moneda}`,
         {}
@@ -153,6 +193,13 @@ async function crearPresupuesto() {
     presupuestos.value.sort((a, b) => b.anio - a.anio)
     modalNuevo.value = false
     navigateTo(`/presupuesto/${formNuevo.anio}`)
+  } catch (e: unknown) {
+    toast.add({
+      title: 'No se pudo crear el presupuesto',
+      description: e instanceof Error ? e.message : undefined,
+      color: 'red',
+      icon: 'i-heroicons-exclamation-triangle',
+    })
   } finally {
     creando.value = false
   }

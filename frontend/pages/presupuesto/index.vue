@@ -101,13 +101,29 @@
           </div>
 
           <!-- Panel: clonar año -->
-          <div v-if="formNuevo.fuente === 'clonar'" class="space-y-2">
+          <div v-if="formNuevo.fuente === 'clonar'" class="space-y-3">
             <p class="text-xs text-gray-500 dark:text-gray-400 bg-gray-50 dark:bg-gray-800 rounded-lg p-3">
               Se clona la estructura de <strong>{{ anioClonarOrigen }}</strong>: categorías, rubros
               (incluidos los ocultos) y el ruteo de transferencias de cada rubro. No se copia el ejecutado.
               Ideal para arrancar el año nuevo sin cerrar diciembre.
             </p>
-            <UCheckbox v-model="formNuevo.copiarMontos" label="Copiar también los montos presupuestados como punto de partida" />
+            <UFormGroup label="Montos iniciales">
+              <USelect
+                v-model="formNuevo.montos"
+                :options="[
+                  { label: 'Proyectar con la predicción (IA)', value: 'prediccion' },
+                  { label: `Copiar los montos de ${anioClonarOrigen}`, value: 'copiar' },
+                  { label: 'Dejar en blanco', value: 'vacio' },
+                ]"
+                value-attribute="value"
+                option-attribute="label"
+                class="w-full"
+              />
+            </UFormGroup>
+            <p v-if="formNuevo.montos === 'prediccion'" class="text-xs text-primary-600 dark:text-primary-400 flex items-start gap-1">
+              <UIcon name="i-heroicons-sparkles" class="w-4 h-4 shrink-0 mt-0.5" />
+              <span>La IA proyecta cada rubro según lo que realmente gastaste en años anteriores. Podés ajustar cualquier monto después.</span>
+            </p>
           </div>
 
           <p v-else-if="formNuevo.fuente === 'plantilla'" class="text-xs text-gray-500 dark:text-gray-400 bg-gray-50 dark:bg-gray-800 rounded-lg p-3">
@@ -146,7 +162,7 @@ const formNuevo = reactive({
   anio: new Date().getFullYear(),
   moneda: 'CRC' as Moneda,
   fuente: 'plantilla' as 'clonar' | 'plantilla' | 'vacio',
-  copiarMontos: true,
+  montos: 'prediccion' as 'prediccion' | 'copiar' | 'vacio',
 })
 
 // Año más reciente ya existente: fuente para "Clonar año".
@@ -175,7 +191,10 @@ async function crearPresupuesto() {
     if (formNuevo.fuente === 'clonar' && anioClonarOrigen.value) {
       nuevo = await post<Presupuesto>(
         `/presupuesto/${clienteId.value}/${anioClonarOrigen.value}/clonar-a/${formNuevo.anio}`,
-        { copiar_montos: formNuevo.copiarMontos }
+        {
+          copiar_montos: formNuevo.montos === 'copiar',
+          usar_prediccion: formNuevo.montos === 'prediccion',
+        }
       )
     } else if (formNuevo.fuente === 'plantilla') {
       nuevo = await post<Presupuesto>(

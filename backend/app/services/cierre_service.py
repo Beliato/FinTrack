@@ -6,13 +6,11 @@ sugerido para el mes siguiente reutilizando la predicción ([[prediccion_service
 No escribe en la base de datos: solo analiza. La aplicación de los ajustes
 aceptados por el usuario la hace el router sobre `ValorMensual.presupuestado`.
 """
-from app.models.presupuesto import Presupuesto
+from app.models.presupuesto import Presupuesto, TipoCategoria
 from app.services.prediccion_service import (
     CATEGORIA_LABELS, construir_historico, predecir,
 )
-from app.services.presupuesto_service import (
-    CATEGORIAS_AHORRO, CATEGORIAS_INGRESO, calcular_resumen_mes,
-)
+from app.services.presupuesto_service import calcular_resumen_mes
 
 
 def mes_siguiente(anio: int, mes: int) -> tuple[int, int]:
@@ -45,7 +43,7 @@ def analizar_cierre(presupuestos: list[Presupuesto], anio: int, mes: int) -> dic
 
     ajustes: list[dict] = []
     for cat in pres_actual.categorias:
-        if cat.nombre in CATEGORIAS_INGRESO or cat.nombre in CATEGORIAS_AHORRO:
+        if cat.tipo != TipoCategoria.GASTO:
             continue  # solo rubros de gasto
         for rub in cat.rubros:
             valor = _valor_mes(rub, mes)

@@ -2,7 +2,7 @@ from datetime import date
 
 from pydantic import BaseModel, Field
 
-from app.models.presupuesto import NombreCategoria, TipoMovimiento
+from app.models.presupuesto import NombreCategoria, TipoCategoria, TipoMovimiento
 from app.models.usuario import Moneda
 
 
@@ -45,11 +45,21 @@ class RubroVisibilidadUpdate(BaseModel):
 
 class CategoriaOut(BaseModel):
     id: int
-    nombre: NombreCategoria
+    nombre: str
+    tipo: TipoCategoria
     orden: int
     rubros: list[RubroOut]
 
     model_config = {"from_attributes": True}
+
+
+class CategoriaCreate(BaseModel):
+    nombre: str = Field(min_length=1, max_length=100)
+    tipo: TipoCategoria = TipoCategoria.GASTO
+
+
+class CategoriaRename(BaseModel):
+    nombre: str = Field(min_length=1, max_length=100)
 
 
 class PresupuestoOut(BaseModel):
@@ -68,7 +78,8 @@ class RubroInput(BaseModel):
 
 
 class CategoriaInput(BaseModel):
-    nombre: NombreCategoria
+    nombre: str
+    tipo: TipoCategoria | None = None
     rubros: list[RubroInput]
 
 

@@ -12,7 +12,7 @@ from app.models.ahorro import BolsilloAhorro, MovimientoAhorro
 from app.models.diagnostico import Diagnostico, Recomendacion
 from app.models.meta import Meta, Plazo
 from app.models.presupuesto import (
-    CategoriaPresupuesto, NombreCategoria, Presupuesto, RubroPresupuesto, ValorMensual
+    CategoriaPresupuesto, NombreCategoria, Presupuesto, RubroPresupuesto, TipoCategoria, ValorMensual
 )
 from app.models.prestamo import Prestamo
 from app.models.usuario import Moneda
@@ -36,6 +36,15 @@ CATEGORIA_MAP: dict[str, NombreCategoria] = {
     "OTROS": NombreCategoria.OTROS,
     "IMPREVISTOS": NombreCategoria.IMPREVISTOS,
 }
+
+
+def _tipo_categoria(nombre: NombreCategoria) -> TipoCategoria:
+    if nombre == NombreCategoria.INGRESOS:
+        return TipoCategoria.INGRESO
+    if nombre == NombreCategoria.AHORROS_PROVISIONES:
+        return TipoCategoria.AHORRO
+    return TipoCategoria.GASTO
+
 
 # Filas de totales que deben ignorarse al crear rubros
 FILAS_TOTALES = {
@@ -197,7 +206,8 @@ def importar_presupuesto(db: Session, cliente_id: int, ws, anio: int) -> dict:
             # Es una línea de categoría pura
             cat_actual = CategoriaPresupuesto(
                 presupuesto_id=presupuesto.id,
-                nombre=CATEGORIA_MAP[cat_nombre_raw],
+                nombre=CATEGORIA_MAP[cat_nombre_raw].value,
+                tipo=_tipo_categoria(CATEGORIA_MAP[cat_nombre_raw]),
                 orden=cat_orden,
             )
             db.add(cat_actual)
@@ -210,7 +220,8 @@ def importar_presupuesto(db: Session, cliente_id: int, ws, anio: int) -> dict:
         if col_b and col_c and cat_nombre_raw in CATEGORIA_MAP:
             cat_actual = CategoriaPresupuesto(
                 presupuesto_id=presupuesto.id,
-                nombre=CATEGORIA_MAP[cat_nombre_raw],
+                nombre=CATEGORIA_MAP[cat_nombre_raw].value,
+                tipo=_tipo_categoria(CATEGORIA_MAP[cat_nombre_raw]),
                 orden=cat_orden,
             )
             db.add(cat_actual)

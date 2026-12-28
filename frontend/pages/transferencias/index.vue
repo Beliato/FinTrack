@@ -293,7 +293,7 @@ const TIPO_LABELS: Record<TipoCuenta, string> = {
 const opcionesTipo = (Object.keys(TIPO_LABELS) as TipoCuenta[]).map(t => ({ value: t, label: TIPO_LABELS[t] }))
 
 function tipoLabel(t: TipoCuenta): string { return TIPO_LABELS[t] }
-function catLabel(c: NombreCategoria): string { return CATEGORIA_LABELS[c] }
+function catLabel(c: NombreCategoria): string { return CATEGORIA_LABELS[c] ?? c }
 function fmt(v: number): string { return formatMoneda(v, monedaCliente.value) }
 
 function diferenciaClass(d: number | null): string {

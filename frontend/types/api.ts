@@ -5,10 +5,11 @@ export type FrecuenciaRecurrencia = 'QUINCENAL' | 'BISEMANAL' | 'MENSUAL' | 'TRI
 export type Plazo = 'CORTO' | 'MEDIANO' | 'LARGO'
 export type EstadoPresupuesto = 'SUPERAVIT' | 'DEFICIT' | 'EQUILIBRIO'
 
-export type NombreCategoria =
-  | 'INGRESOS' | 'AHORROS_PROVISIONES' | 'VIVIENDA' | 'SERVICIOS'
-  | 'MEDICINA' | 'MOVILIDAD' | 'ALIMENTACION' | 'CREDITOS'
-  | 'RECREACION' | 'MASCOTAS' | 'REGALOS' | 'OTROS' | 'IMPREVISTOS'
+// El nombre de categoría ahora es texto libre (las de fábrica conservan sus
+// claves como "VIVIENDA"; las personalizadas usan su nombre, p.ej. "Bebé").
+export type NombreCategoria = string
+
+export type TipoCategoria = 'INGRESO' | 'AHORRO' | 'GASTO'
 
 export type ModoMultimoneda = 'CONVERTIR' | 'ORIGINAL'
 
@@ -109,6 +110,7 @@ export interface Rubro {
 export interface Categoria {
   id: number
   nombre: NombreCategoria
+  tipo: TipoCategoria
   orden: number
   rubros: Rubro[]
 }

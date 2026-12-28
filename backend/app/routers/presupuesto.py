@@ -13,24 +13,25 @@ from app.core.deps import check_acceso_cliente, get_current_user
 from app.models.ahorro import BolsilloAhorro, MovimientoAhorro
 from app.models.presupuesto import (
     CategoriaPresupuesto, MovimientoPresupuesto, NombreCategoria,
-    Presupuesto, RubroPresupuesto, TipoMovimiento, ValorMensual
+    Presupuesto, RubroPresupuesto, TipoCategoria, TipoMovimiento, ValorMensual
 )
 from app.models.transferencia import PlanTransferencia
 from app.models.usuario import Usuario
 from app.schemas.presupuesto import (
-    DepositoAhorroCreate, MovimientoCreate, MovimientoOut, MovimientosPaginados, MovimientoUpdate,
-    PagoDesdeAhorroCreate, PresupuestoCreate, PresupuestoOut, ResumenAnual, ResumenMensual,
-    RubroCreate, RubroOut, RubroVisibilidadUpdate, ValorMensualUpdate, ValorPresupuestadoUpdate,
+    CategoriaCreate, CategoriaOut, CategoriaRename, DepositoAhorroCreate, MovimientoCreate, MovimientoOut,
+    MovimientosPaginados, MovimientoUpdate, PagoDesdeAhorroCreate, PresupuestoCreate, PresupuestoOut,
+    ResumenAnual, ResumenMensual, RubroCreate, RubroOut, RubroVisibilidadUpdate,
+    ValorMensualUpdate, ValorPresupuestadoUpdate,
 )
 from app.models.usuario import ModoMultimoneda, Moneda
 from app.services.presupuesto_service import (
-    CATEGORIAS_AHORRO, CATEGORIAS_INGRESO, PLANTILLA_PRESUPUESTO, calcular_resumen_anual,
+    PLANTILLA_PRESUPUESTO, calcular_resumen_anual, tipo_de_nombre,
 )
 
 router = APIRouter(prefix="/presupuesto", tags=["presupuesto"])
 
 
-# ── Helpers de ownership ──────────────────────────────────────────────────────
+# â”€â”€ Helpers de ownership â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 def _get_rubro_or_404(rubro_id: int, db: Session) -> RubroPresupuesto:
     rubro = db.query(RubroPresupuesto).filter(RubroPresupuesto.id == rubro_id).first()
@@ -42,7 +43,7 @@ def _get_rubro_or_404(rubro_id: int, db: Session) -> RubroPresupuesto:
 def _get_categoria_or_404(categoria_id: int, db: Session) -> CategoriaPresupuesto:
     cat = db.query(CategoriaPresupuesto).filter(CategoriaPresupuesto.id == categoria_id).first()
     if not cat:
-        raise HTTPException(status_code=404, detail="Categoría no encontrada")
+        raise HTTPException(status_code=404, detail="CategorÃ­a no encontrada")
     return cat
 
 
@@ -61,14 +62,14 @@ def _cliente_id_de_movimiento(mov: MovimientoPresupuesto) -> int:
     return mov.rubro.categoria.presupuesto.cliente_id
 
 
-# ── Multimoneda ───────────────────────────────────────────────────────────────
+# â”€â”€ Multimoneda â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 def _convertir_a_moneda_presupuesto(monto, moneda_mov, moneda_presupuesto, tipo_cambio) -> float:
     """Convierte el monto de un movimiento a la moneda del presupuesto.
 
-    - `moneda_mov` None o igual a la del presupuesto → factor 1 (movimientos
-      históricos y de misma moneda quedan idénticos).
-    - `tipo_cambio` está expresado en CRC por USD.
+    - `moneda_mov` None o igual a la del presupuesto â†’ factor 1 (movimientos
+      histÃ³ricos y de misma moneda quedan idÃ©nticos).
+    - `tipo_cambio` estÃ¡ expresado en CRC por USD.
     Nunca corrompe datos: si falta el TC necesario, devuelve el monto sin tocar.
     """
     if monto is None:
@@ -80,9 +81,9 @@ def _convertir_a_moneda_presupuesto(monto, moneda_mov, moneda_presupuesto, tipo_
     if tc <= 0:
         return m
     if moneda_presupuesto == Moneda.CRC and moneda_mov == Moneda.USD:
-        return m * tc          # USD → CRC
+        return m * tc          # USD â†’ CRC
     if moneda_presupuesto == Moneda.USD and moneda_mov == Moneda.CRC:
-        return m / tc          # CRC → USD
+        return m / tc          # CRC â†’ USD
     return m
 
 
@@ -91,8 +92,8 @@ def _recalcular_ejecutado(rubro_id: int, mes: int, db: Session) -> None:
     rubro/mes, cada uno convertido a la moneda del presupuesto.
 
     Es self-describing por fila: usa la moneda y el TC propios de cada
-    movimiento, nunca una preferencia global → cambiar el modo del usuario
-    jamás reinterpreta datos ya guardados.
+    movimiento, nunca una preferencia global â†’ cambiar el modo del usuario
+    jamÃ¡s reinterpreta datos ya guardados.
     """
     rubro = db.query(RubroPresupuesto).filter(RubroPresupuesto.id == rubro_id).first()
     if not rubro:
@@ -102,7 +103,7 @@ def _recalcular_ejecutado(rubro_id: int, mes: int, db: Session) -> None:
         MovimientoPresupuesto.rubro_id == rubro_id,
         MovimientoPresupuesto.mes == mes,
         # Los gastos cubiertos por ahorro no suman al ejecutado: esa plata ya se
-        # contabilizó como ahorro cuando se apartó (evita doble conteo).
+        # contabilizÃ³ como ahorro cuando se apartÃ³ (evita doble conteo).
         MovimientoPresupuesto.cubierto_por_ahorro.is_(False),
     ).all()
     total = sum(
@@ -120,11 +121,11 @@ def _recalcular_ejecutado(rubro_id: int, mes: int, db: Session) -> None:
 
 
 def _normalizar_moneda(body_moneda, body_tc, monto, moneda_presupuesto, modo):
-    """Decide cómo almacenar (monto, moneda, tipo_cambio) según el modo del usuario.
+    """Decide cÃ³mo almacenar (monto, moneda, tipo_cambio) segÃºn el modo del usuario.
 
-    - Misma moneda que el presupuesto → moneda NULL (representación histórica).
-    - CONVERTIR → convierte y almacena ya en la moneda del presupuesto (moneda NULL).
-    - ORIGINAL  → conserva monto y moneda originales + tipo de cambio.
+    - Misma moneda que el presupuesto â†’ moneda NULL (representaciÃ³n histÃ³rica).
+    - CONVERTIR â†’ convierte y almacena ya en la moneda del presupuesto (moneda NULL).
+    - ORIGINAL  â†’ conserva monto y moneda originales + tipo de cambio.
     """
     moneda_mov = body_moneda or moneda_presupuesto
     if moneda_mov == moneda_presupuesto:
@@ -140,7 +141,7 @@ def _normalizar_moneda(body_moneda, body_tc, monto, moneda_presupuesto, modo):
     return float(monto), moneda_mov, float(body_tc)
 
 
-# ── Endpoints ─────────────────────────────────────────────────────────────────
+# â”€â”€ Endpoints â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 @router.get("/{cliente_id}/lista", response_model=list[PresupuestoOut])
 def listar_presupuestos(
@@ -174,6 +175,17 @@ def obtener_presupuesto(
     return presupuesto
 
 
+def _resolver_tipo(nombre: str, tipo_provisto: TipoCategoria | None) -> TipoCategoria:
+    """Tipo de una categorÃ­a: el explÃ­cito si viene; si no, el de fÃ¡brica segÃºn
+    el nombre; si es un nombre personalizado, GASTO por defecto."""
+    if tipo_provisto is not None:
+        return tipo_provisto
+    try:
+        return tipo_de_nombre(NombreCategoria(nombre))
+    except ValueError:
+        return TipoCategoria.GASTO
+
+
 @router.put("/{cliente_id}/{anio}", response_model=PresupuestoOut, status_code=200)
 def crear_o_actualizar_presupuesto(
     cliente_id: int,
@@ -202,6 +214,7 @@ def crear_o_actualizar_presupuesto(
         cat = CategoriaPresupuesto(
             presupuesto_id=presupuesto.id,
             nombre=cat_input.nombre,
+            tipo=_resolver_tipo(cat_input.nombre, getattr(cat_input, "tipo", None)),
             orden=idx_cat,
         )
         db.add(cat)
@@ -235,7 +248,7 @@ def crear_desde_plantilla(
     current_user: Usuario = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """Crea un presupuesto con categorías y rubros predefinidos como punto de partida."""
+    """Crea un presupuesto con categorÃ­as y rubros predefinidos como punto de partida."""
     check_acceso_cliente(cliente_id, current_user, db)
 
     existente = db.query(Presupuesto).filter(
@@ -252,7 +265,8 @@ def crear_desde_plantilla(
     for orden_cat, (nombre_cat, rubros) in enumerate(PLANTILLA_PRESUPUESTO):
         cat = CategoriaPresupuesto(
             presupuesto_id=presupuesto.id,
-            nombre=nombre_cat,
+            nombre=nombre_cat.value,
+            tipo=tipo_de_nombre(nombre_cat),
             orden=orden_cat,
         )
         db.add(cat)
@@ -266,8 +280,8 @@ def crear_desde_plantilla(
 
 
 class ClonarPresupuestoBody(BaseModel):
-    """Opciones para clonar un presupuesto a otro año."""
-    # Copiar los montos presupuestados del año origen como punto de partida.
+    """Opciones para clonar un presupuesto a otro aÃ±o."""
+    # Copiar los montos presupuestados del aÃ±o origen como punto de partida.
     copiar_montos: bool = True
 
 
@@ -281,9 +295,9 @@ def clonar_presupuesto(
     db: Session = Depends(get_db),
 ):
     """Crea el presupuesto de `anio_destino` clonando la estructura de `anio_origen`:
-    categorías, rubros (incluyendo su estado oculto) y el ruteo de transferencias
+    categorÃ­as, rubros (incluyendo su estado oculto) y el ruteo de transferencias
     de cada rubro. Opcionalmente copia los montos presupuestados como base. No
-    copia el ejecutado (son datos reales de cada año). Permite preparar el año
+    copia el ejecutado (son datos reales de cada aÃ±o). Permite preparar el aÃ±o
     nuevo sin tener que cerrar diciembre."""
     check_acceso_cliente(cliente_id, current_user, db)
 
@@ -307,7 +321,7 @@ def clonar_presupuesto(
 
     for cat in origen.categorias:
         nueva_cat = CategoriaPresupuesto(
-            presupuesto_id=nuevo.id, nombre=cat.nombre, orden=cat.orden
+            presupuesto_id=nuevo.id, nombre=cat.nombre, tipo=cat.tipo, orden=cat.orden
         )
         db.add(nueva_cat)
         db.flush()
@@ -383,12 +397,13 @@ def crear_desde_onboarding(
     db.add(presupuesto)
     db.flush()
 
-    # Crear la plantilla completa, indexando rubros por (categoría, nombre).
+    # Crear la plantilla completa, indexando rubros por (categorÃ­a, nombre).
     rubros_idx: dict[tuple[NombreCategoria, str], RubroPresupuesto] = {}
     categorias_idx: dict[NombreCategoria, CategoriaPresupuesto] = {}
     for orden_cat, (nombre_cat, rubros) in enumerate(PLANTILLA_PRESUPUESTO):
         cat = CategoriaPresupuesto(
-            presupuesto_id=presupuesto.id, nombre=nombre_cat, orden=orden_cat
+            presupuesto_id=presupuesto.id, nombre=nombre_cat.value,
+            tipo=tipo_de_nombre(nombre_cat), orden=orden_cat,
         )
         db.add(cat)
         db.flush()
@@ -400,7 +415,7 @@ def crear_desde_onboarding(
     db.flush()
 
     # Cargar montos: rubros de la plantilla se reutilizan; nombres nuevos se
-    # crean dentro de su categoría.
+    # crean dentro de su categorÃ­a.
     montos: dict[tuple[NombreCategoria, str], float] = {}
     entradas = [(NombreCategoria.INGRESOS, e) for e in body.ingresos] + [
         (e.categoria, e) for e in body.gastos_fijos
@@ -476,6 +491,60 @@ def actualizar_presupuestado(
     return {"ok": True, "presupuestado": body.presupuestado}
 
 
+@router.post("/{cliente_id}/{anio}/categoria", response_model=CategoriaOut, status_code=201)
+def crear_categoria(
+    cliente_id: int,
+    anio: int,
+    body: CategoriaCreate,
+    current_user: Usuario = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Agrega una categoría personalizada (nombre libre + tipo) a un presupuesto."""
+    check_acceso_cliente(cliente_id, current_user, db)
+    presupuesto = db.query(Presupuesto).filter(
+        Presupuesto.cliente_id == cliente_id, Presupuesto.anio == anio,
+    ).first()
+    if not presupuesto:
+        raise HTTPException(status_code=404, detail="Presupuesto no encontrado")
+
+    nombre = body.nombre.strip()
+    existe = any(c.nombre.lower() == nombre.lower() for c in presupuesto.categorias)
+    if existe:
+        raise HTTPException(status_code=409, detail=f"Ya existe una categoría '{nombre}'")
+
+    orden = len(presupuesto.categorias)
+    cat = CategoriaPresupuesto(
+        presupuesto_id=presupuesto.id, nombre=nombre, tipo=body.tipo, orden=orden,
+    )
+    db.add(cat)
+    db.commit()
+    db.refresh(cat)
+    return cat
+
+
+@router.patch("/categoria/{categoria_id}", response_model=CategoriaOut)
+def renombrar_categoria(
+    categoria_id: int,
+    body: CategoriaRename,
+    current_user: Usuario = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Renombra una categoría (el nombre es libre)."""
+    cat = _get_categoria_or_404(categoria_id, db)
+    check_acceso_cliente(cat.presupuesto.cliente_id, current_user, db)
+    nombre = body.nombre.strip()
+    duplicada = any(
+        c.id != cat.id and c.nombre.lower() == nombre.lower()
+        for c in cat.presupuesto.categorias
+    )
+    if duplicada:
+        raise HTTPException(status_code=409, detail=f"Ya existe una categoría '{nombre}'")
+    cat.nombre = nombre
+    db.commit()
+    db.refresh(cat)
+    return cat
+
+
 @router.post("/categoria/{categoria_id}/rubro", response_model=RubroOut, status_code=201)
 def crear_rubro(
     categoria_id: int,
@@ -503,7 +572,7 @@ def cambiar_visibilidad_rubro(
     current_user: Usuario = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """Oculta o vuelve a mostrar un rubro sin borrarlo (conserva el histórico)."""
+    """Oculta o vuelve a mostrar un rubro sin borrarlo (conserva el histÃ³rico)."""
     rubro = _get_rubro_or_404(rubro_id, db)
     check_acceso_cliente(_cliente_id_de_rubro(rubro), current_user, db)
     rubro.oculto = body.oculto
@@ -523,7 +592,7 @@ def eliminar_rubro(
     db.commit()
 
 
-# ── Movimientos ────────────────────────────────────────────────────────────────
+# â”€â”€ Movimientos â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 @router.post("/movimiento", response_model=MovimientoOut, status_code=201)
 def crear_movimiento(
@@ -680,7 +749,7 @@ def actualizar_movimiento(
     return mov
 
 
-# ── Ahorros desde el presupuesto ────────────────────────────────────────────────
+# â”€â”€ Ahorros desde el presupuesto â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 def _get_bolsillo_del_cliente(bolsillo_id: int, cliente_id: int, db: Session) -> BolsilloAhorro:
     """Obtiene un bolsillo validando que pertenezca al cliente dado."""
@@ -710,16 +779,16 @@ def deposito_ahorro(
     db: Session = Depends(get_db),
 ):
     """Aparta dinero a un bolsillo de ahorro desde el presupuesto.
-    Registra el depósito como movimiento en un rubro de AHORROS (cuenta como
+    Registra el depÃ³sito como movimiento en un rubro de AHORROS (cuenta como
     ahorro y reduce el saldo del mes) y suma al saldo del bolsillo."""
     rubro = _get_rubro_or_404(body.rubro_id, db)
     cliente_id = _cliente_id_de_rubro(rubro)
     check_acceso_cliente(cliente_id, current_user, db)
 
-    if rubro.categoria.nombre not in CATEGORIAS_AHORRO:
+    if rubro.categoria.tipo != TipoCategoria.AHORRO:
         raise HTTPException(
             status_code=400,
-            detail="El depósito a un ahorro debe registrarse en un rubro de la categoría Ahorros / Provisiones",
+            detail="El depÃ³sito a un ahorro debe registrarse en un rubro de una categorÃ­a de tipo Ahorro",
         )
 
     bolsillo = _get_bolsillo_del_cliente(body.bolsillo_id, cliente_id, db)
@@ -728,7 +797,7 @@ def deposito_ahorro(
     if bolsillo.moneda != moneda_presupuesto and not body.tipo_cambio:
         raise HTTPException(
             status_code=400,
-            detail="Se requiere un tipo de cambio porque el bolsillo está en otra moneda",
+            detail="Se requiere un tipo de cambio porque el bolsillo estÃ¡ en otra moneda",
         )
 
     mov = MovimientoPresupuesto(
@@ -748,8 +817,8 @@ def deposito_ahorro(
     db.add(MovimientoAhorro(
         bolsillo_id=bolsillo.id,
         fecha=body.fecha,
-        monto=float(monto_bolsillo),  # positivo = depósito
-        descripcion=body.descripcion or f"Depósito desde presupuesto",
+        monto=float(monto_bolsillo),  # positivo = depÃ³sito
+        descripcion=body.descripcion or f"DepÃ³sito desde presupuesto",
         movimiento_presupuesto_id=mov.id,
     ))
 
@@ -778,7 +847,7 @@ def pago_desde_ahorro(
     if bolsillo.moneda != moneda_presupuesto and not body.tipo_cambio:
         raise HTTPException(
             status_code=400,
-            detail="Se requiere un tipo de cambio porque el bolsillo está en otra moneda",
+            detail="Se requiere un tipo de cambio porque el bolsillo estÃ¡ en otra moneda",
         )
 
     mov = MovimientoPresupuesto(
@@ -821,8 +890,8 @@ def eliminar_movimiento(
     rubro_id = mov.rubro_id
     mes = mov.mes
 
-    # Si el movimiento está ligado a un bolsillo (depósito/pago desde ahorro),
-    # borrar también el movimiento de ahorro espejo para mantener ambos ledgers
+    # Si el movimiento estÃ¡ ligado a un bolsillo (depÃ³sito/pago desde ahorro),
+    # borrar tambiÃ©n el movimiento de ahorro espejo para mantener ambos ledgers
     # sincronizados.
     if mov.bolsillo_id is not None:
         db.query(MovimientoAhorro).filter(
@@ -848,7 +917,7 @@ def aplicar_recurrentes(
     """Copia movimientos recurrentes del mes anterior al mes actual (si no existen ya)."""
     check_acceso_cliente(cliente_id, current_user, db)
 
-    # Determinar mes y año de origen
+    # Determinar mes y aÃ±o de origen
     if mes == 1:
         mes_origen, anio_origen = 12, anio - 1
     else:
@@ -874,7 +943,7 @@ def aplicar_recurrentes(
     if not movimientos_origen:
         return {"creados": 0, "movimientos": []}
 
-    # Rubro_ids válidos para el mes destino (del presupuesto del año actual)
+    # Rubro_ids vÃ¡lidos para el mes destino (del presupuesto del aÃ±o actual)
     presupuesto_destino = db.query(Presupuesto).filter(
         Presupuesto.cliente_id == cliente_id,
         Presupuesto.anio == anio,
@@ -893,7 +962,7 @@ def aplicar_recurrentes(
         if rubro_id_destino is None:
             continue
 
-        # Verificar duplicado: mismo rubro_id, tipo, descripción en mes destino
+        # Verificar duplicado: mismo rubro_id, tipo, descripciÃ³n en mes destino
         existe = db.query(MovimientoPresupuesto).filter(
             MovimientoPresupuesto.rubro_id == rubro_id_destino,
             MovimientoPresupuesto.mes == mes,
@@ -932,7 +1001,8 @@ def aplicar_recurrentes(
     }
 
 
-_EXCLUIR_ALERTAS = {NombreCategoria.INGRESOS, NombreCategoria.AHORROS_PROVISIONES}
+# Solo se alerta sobre categorÃ­as de gasto (no ingresos ni ahorros).
+_TIPOS_SIN_ALERTA = {TipoCategoria.INGRESO, TipoCategoria.AHORRO}
 
 
 @router.get("/{cliente_id}/{anio}/{mes}/alertas")
@@ -943,7 +1013,7 @@ def alertas_mes(
     current_user: Usuario = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """Retorna categorías de gasto que superaron el 80% o 100% del presupuesto en el mes."""
+    """Retorna categorÃ­as de gasto que superaron el 80% o 100% del presupuesto en el mes."""
     check_acceso_cliente(cliente_id, current_user, db)
     presupuesto = db.query(Presupuesto).filter(
         Presupuesto.cliente_id == cliente_id,
@@ -954,7 +1024,7 @@ def alertas_mes(
 
     alertas = []
     for cat in presupuesto.categorias:
-        if cat.nombre in _EXCLUIR_ALERTAS:
+        if cat.tipo in _TIPOS_SIN_ALERTA:
             continue
         pres_total = sum(
             float(v.presupuestado or 0)
@@ -986,7 +1056,7 @@ def tendencia_anual(
     current_user: Usuario = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """Retorna ejecutado y presupuestado por categoría para los 12 meses."""
+    """Retorna ejecutado y presupuestado por categorÃ­a para los 12 meses."""
     check_acceso_cliente(cliente_id, current_user, db)
     presupuesto = db.query(Presupuesto).filter(
         Presupuesto.cliente_id == cliente_id,
@@ -997,7 +1067,7 @@ def tendencia_anual(
 
     categorias = []
     for cat in presupuesto.categorias:
-        if cat.nombre in _EXCLUIR_ALERTAS:
+        if cat.tipo in _TIPOS_SIN_ALERTA:
             continue
         meses_data = []
         for mes in range(1, 13):
@@ -1025,3 +1095,4 @@ def resumen_anual(
         raise HTTPException(status_code=404, detail="Presupuesto no encontrado")
 
     return calcular_resumen_anual(presupuesto)
+

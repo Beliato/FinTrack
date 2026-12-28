@@ -2,11 +2,22 @@
 Lógica de negocio reutilizable para el módulo de presupuesto.
 Separada de los routers para poder ser usada en predicción, tests y exports.
 """
-from app.models.presupuesto import NombreCategoria, Presupuesto
+from app.models.presupuesto import NombreCategoria, Presupuesto, TipoCategoria
 from app.schemas.presupuesto import ResumenAnual, ResumenMensual
 
+# Compat: algunos módulos aún importan estos sets. La clasificación real hoy la
+# da CategoriaPresupuesto.tipo (ver tipo_de_nombre para las de fábrica).
 CATEGORIAS_INGRESO: set[NombreCategoria] = {NombreCategoria.INGRESOS}
 CATEGORIAS_AHORRO: set[NombreCategoria] = {NombreCategoria.AHORROS_PROVISIONES}
+
+
+def tipo_de_nombre(nombre: NombreCategoria) -> TipoCategoria:
+    """Tipo por defecto de una categoría de fábrica, según su nombre."""
+    if nombre == NombreCategoria.INGRESOS:
+        return TipoCategoria.INGRESO
+    if nombre == NombreCategoria.AHORROS_PROVISIONES:
+        return TipoCategoria.AHORRO
+    return TipoCategoria.GASTO
 
 # Plantilla genérica: lista ordenada de (NombreCategoria, [rubros])
 # Refleja un hogar costarricense típico y sirve como punto de partida.
@@ -94,9 +105,9 @@ def calcular_resumen_mes(presupuesto: Presupuesto, mes: int) -> ResumenMensual:
             for v in r.valores
             if v.mes == mes
         )
-        if cat.nombre in CATEGORIAS_INGRESO:
+        if cat.tipo == TipoCategoria.INGRESO:
             total_ingresos += total_cat
-        elif cat.nombre in CATEGORIAS_AHORRO:
+        elif cat.tipo == TipoCategoria.AHORRO:
             total_ahorros += total_cat
         else:
             total_gastos += total_cat

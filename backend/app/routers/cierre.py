@@ -99,7 +99,7 @@ def _clonar_estructura_presupuesto(origen: Presupuesto, anio_destino: int, db: S
     db.flush()
     for cat in origen.categorias:
         nueva_cat = CategoriaPresupuesto(
-            presupuesto_id=nuevo.id, nombre=cat.nombre, orden=cat.orden
+            presupuesto_id=nuevo.id, nombre=cat.nombre, tipo=cat.tipo, orden=cat.orden
         )
         db.add(nueva_cat)
         db.flush()

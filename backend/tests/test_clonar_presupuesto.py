@@ -57,6 +57,18 @@ class TestClonarPresupuesto:
         alquiler = _buscar_rubro(r.json(), "Alquiler")
         assert alquiler["valores"] == []
 
+    def test_clonar_con_prediccion(self, client, db, cliente, asesor_headers):
+        # 2026 tiene ejecutado (195000 en enero) → la predicción proyecta ese valor.
+        _presupuesto_origen(db, cliente.id, 2026)
+        r = client.post(f"/presupuesto/{cliente.id}/2026/clonar-a/2027",
+                        json={"usar_prediccion": True}, headers=asesor_headers)
+        assert r.status_code == 201
+        alquiler = _buscar_rubro(r.json(), "Alquiler")
+        # Proyecta los 12 meses con el valor del modelo, y nunca copia ejecutado.
+        assert len(alquiler["valores"]) == 12
+        assert all(v["presupuestado"] == 195000 for v in alquiler["valores"])
+        assert all(v["ejecutado"] is None for v in alquiler["valores"])
+
     def test_clona_ruteo_de_transferencias(self, client, db, cliente, asesor_headers):
         _, alquiler, _ = _presupuesto_origen(db, cliente.id, 2026)
         origen = CuentaFinanciera(cliente_id=cliente.id, nombre="BCR Caro", tipo=TipoCuenta.CORRIENTE)

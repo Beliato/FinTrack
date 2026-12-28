@@ -24,6 +24,7 @@ from app.schemas.presupuesto import (
     ValorMensualUpdate, ValorPresupuestadoUpdate,
 )
 from app.models.usuario import ModoMultimoneda, Moneda
+from app.services.prediccion_service import construir_historico, predecir
 from app.services.presupuesto_service import (
     PLANTILLA_PRESUPUESTO, calcular_resumen_anual, tipo_de_nombre,
 )
@@ -281,8 +282,11 @@ def crear_desde_plantilla(
 
 class ClonarPresupuestoBody(BaseModel):
     """Opciones para clonar un presupuesto a otro aÃ±o."""
-    # Copiar los montos presupuestados del aÃ±o origen como punto de partida.
+    # Copiar los montos presupuestados del anio origen como punto de partida.
     copiar_montos: bool = True
+    # Proyectar los montos con el modelo de prediccion (basado en el ejecutado
+    # historico). Si es True, tiene prioridad sobre copiar_montos.
+    usar_prediccion: bool = False
 
 
 @router.post("/{cliente_id}/{anio_origen}/clonar-a/{anio_destino}", response_model=PresupuestoOut, status_code=201)
@@ -319,6 +323,15 @@ def clonar_presupuesto(
     db.add(nuevo)
     db.flush()
 
+    # Si se va a proyectar con el modelo, armamos el historico de ejecutado de
+    # TODOS los anios del cliente hasta el anio destino (exclusivo).
+    historico = None
+    if body.usar_prediccion:
+        presupuestos_cliente = db.query(Presupuesto).filter(
+            Presupuesto.cliente_id == cliente_id
+        ).order_by(Presupuesto.anio).all()
+        historico = construir_historico(presupuestos_cliente, anio_destino, 1)
+
     for cat in origen.categorias:
         nueva_cat = CategoriaPresupuesto(
             presupuesto_id=nuevo.id, nombre=cat.nombre, tipo=cat.tipo, orden=cat.orden
@@ -332,7 +345,15 @@ def clonar_presupuesto(
             db.add(nuevo_rub)
             db.flush()
 
-            if body.copiar_montos:
+            if body.usar_prediccion:
+                # Proyeccion del modelo (un valor por rubro, segun su historico),
+                # aplicada a los 12 meses como punto de partida editable.
+                serie = historico.get((cat.nombre, rub.nombre), []) if historico else []
+                pred = round(predecir(serie)[0], 2)
+                if pred > 0:
+                    for mes in range(1, 13):
+                        db.add(ValorMensual(rubro_id=nuevo_rub.id, mes=mes, presupuestado=pred))
+            elif body.copiar_montos:
                 for v in rub.valores:
                     if v.presupuestado is not None:
                         db.add(ValorMensual(

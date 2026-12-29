@@ -149,6 +149,77 @@
         </div>
       </UCard>
 
+      <!-- Balance del presupuesto (lo planeado) -->
+      <UCard v-if="presupuesto">
+        <template #header>
+          <div class="flex items-center justify-between gap-2">
+            <h2 class="text-sm font-semibold text-gray-700 dark:text-gray-300">
+              Balance del presupuesto
+              <span class="font-normal text-gray-400">· {{ mesSeleccionado ? MESES_CORTOS[mesSeleccionado - 1] : 'todo el año' }}</span>
+            </h2>
+            <UBadge :color="balance.saldo >= 0 ? 'green' : 'red'" variant="subtle">
+              {{ balance.saldo >= 0 ? 'Superávit' : 'Déficit' }} {{ fmtCorto(Math.abs(balance.saldo)) }}
+            </UBadge>
+          </div>
+        </template>
+
+        <!-- Totales -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-4">
+          <div class="rounded-lg p-2 text-center bg-green-50 dark:bg-green-900/20">
+            <p class="text-[11px] text-gray-500 dark:text-gray-400">Ingresos</p>
+            <p class="text-sm font-bold text-green-600 dark:text-green-400">{{ fmtCorto(balance.ing) }}</p>
+          </div>
+          <div class="rounded-lg p-2 text-center bg-blue-50 dark:bg-blue-900/20">
+            <p class="text-[11px] text-gray-500 dark:text-gray-400">− Ahorros</p>
+            <p class="text-sm font-bold text-blue-600 dark:text-blue-400">{{ fmtCorto(balance.aho) }}</p>
+          </div>
+          <div class="rounded-lg p-2 text-center bg-amber-50 dark:bg-amber-900/20">
+            <p class="text-[11px] text-gray-500 dark:text-gray-400">− Gastos</p>
+            <p class="text-sm font-bold text-amber-600 dark:text-amber-400">{{ fmtCorto(balance.gas) }}</p>
+          </div>
+          <div class="rounded-lg p-2 text-center" :class="balance.saldo >= 0 ? 'bg-green-50 dark:bg-green-900/20' : 'bg-red-50 dark:bg-red-900/20'">
+            <p class="text-[11px] text-gray-500 dark:text-gray-400">= Saldo</p>
+            <p class="text-sm font-bold" :class="balance.saldo >= 0 ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'">{{ fmtCorto(balance.saldo) }}</p>
+          </div>
+        </div>
+
+        <!-- Saldo por mes (para ubicar el déficit) -->
+        <div class="mb-4">
+          <p class="text-[11px] text-gray-500 dark:text-gray-400 mb-1">Saldo por mes (según lo presupuestado) — tocá un mes para enfocarlo</p>
+          <div class="flex flex-wrap gap-1">
+            <button
+              v-for="m in balance.meses"
+              :key="m.mes"
+              class="flex flex-col items-center px-1.5 py-1 rounded min-w-[46px] transition-colors"
+              :class="[
+                m.saldo < 0 ? 'bg-red-50 dark:bg-red-900/20' : 'bg-green-50 dark:bg-green-900/20',
+                mesSeleccionado === m.mes ? 'ring-2 ring-primary-400' : ''
+              ]"
+              :aria-label="`${MESES_CORTOS[m.mes - 1]}: saldo ${m.saldo}`"
+              @click="mesSeleccionado = mesSeleccionado === m.mes ? null : m.mes"
+            >
+              <span class="text-[10px] text-gray-500 dark:text-gray-400">{{ MESES_CORTOS[m.mes - 1] }}</span>
+              <span class="text-[10px] font-semibold" :class="m.saldo < 0 ? 'text-red-600 dark:text-red-400' : 'text-green-600 dark:text-green-400'">{{ fmtCorto(m.saldo) }}</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Gastos por categoría (para saber qué ajustar) -->
+        <div v-if="gastosCats.length">
+          <p class="text-[11px] text-gray-500 dark:text-gray-400 mb-1">Gastos por categoría</p>
+          <div class="space-y-1.5">
+            <div v-for="c in gastosCats" :key="c.nombre" class="flex items-center gap-2 text-xs">
+              <span class="w-24 sm:w-32 truncate text-gray-700 dark:text-gray-300">{{ CATEGORIA_LABELS[c.nombre] ?? c.nombre }}</span>
+              <div class="flex-1 h-2 bg-gray-100 dark:bg-gray-800 rounded-full overflow-hidden">
+                <div class="h-full bg-amber-400 dark:bg-amber-500 rounded-full" :style="{ width: (balance.gas > 0 ? (c.total / balance.gas * 100) : 0) + '%' }" />
+              </div>
+              <span class="w-14 text-right font-medium text-gray-700 dark:text-gray-300">{{ fmtCorto(c.total) }}</span>
+              <span class="w-9 text-right text-gray-400">{{ balance.gas > 0 ? Math.round(c.total / balance.gas * 100) : 0 }}%</span>
+            </div>
+          </div>
+        </div>
+      </UCard>
+
       <!-- Tabla de categorías -->
       <div v-for="cat in categoriasVisibles" :key="cat.id">
         <UCard>
@@ -736,6 +807,46 @@ function fmtMonto(v: number, monedaMov?: Moneda | null): string {
 const mesesVisibles = computed(() =>
   mesSeleccionado.value ? [mesSeleccionado.value] : Array.from({ length: 12 }, (_, i) => i + 1)
 )
+
+// Balance del presupuesto PLANEADO (solo presupuestado, sin ejecutado), para
+// ver de dónde sale el déficit y los totales por categoría y poder ajustarlo.
+// El titular y el desglose respetan el mes seleccionado; la tira de meses es anual.
+const balance = computed(() => {
+  const cats = presupuesto.value?.categorias ?? []
+  const visibles = new Set(mesesVisibles.value)
+  const porMes = Array.from({ length: 12 }, () => ({ ing: 0, aho: 0, gas: 0 }))
+  let ing = 0, aho = 0, gas = 0
+  const catTotales: { nombre: string; tipo: string; total: number }[] = []
+
+  for (const cat of cats) {
+    let tot = 0
+    for (const r of cat.rubros) {
+      if (r.oculto) continue
+      for (const v of r.valores) {
+        const amt = v.presupuestado ?? 0
+        if (!amt) continue
+        const pm = porMes[v.mes - 1]
+        if (!pm) continue
+        if (cat.tipo === 'INGRESO') pm.ing += amt
+        else if (cat.tipo === 'AHORRO') pm.aho += amt
+        else pm.gas += amt
+        if (visibles.has(v.mes)) {
+          tot += amt
+          if (cat.tipo === 'INGRESO') ing += amt
+          else if (cat.tipo === 'AHORRO') aho += amt
+          else gas += amt
+        }
+      }
+    }
+    if (tot > 0) catTotales.push({ nombre: cat.nombre, tipo: cat.tipo, total: tot })
+  }
+
+  catTotales.sort((a, b) => b.total - a.total)
+  const meses = porMes.map((m, i) => ({ mes: i + 1, saldo: m.ing - m.aho - m.gas }))
+  return { ing, aho, gas, saldo: ing - aho - gas, cats: catTotales, meses }
+})
+
+const gastosCats = computed(() => balance.value.cats.filter(c => c.tipo === 'GASTO'))
 
 async function cargarMovimientos() {
   if (!clienteIdActual) return

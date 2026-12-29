@@ -596,6 +596,33 @@ def renombrar_categoria(
     return cat
 
 
+@router.delete("/categoria/{categoria_id}", status_code=204)
+def eliminar_categoria(
+    categoria_id: int,
+    current_user: Usuario = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Borra una categoría y, si tiene, sus rubros con todo su histórico
+    (valores, movimientos y ruteo de transferencias)."""
+    cat = _get_categoria_or_404(categoria_id, db)
+    check_acceso_cliente(cat.presupuesto.cliente_id, current_user, db)
+
+    rubro_ids = [r.id for r in cat.rubros]
+    if rubro_ids:
+        # Borrar primero los movimientos de ahorro espejo (FK sin cascada).
+        mov_ids = [
+            m.id for m in db.query(MovimientoPresupuesto.id)
+            .filter(MovimientoPresupuesto.rubro_id.in_(rubro_ids)).all()
+        ]
+        if mov_ids:
+            db.query(MovimientoAhorro).filter(
+                MovimientoAhorro.movimiento_presupuesto_id.in_(mov_ids)
+            ).delete(synchronize_session=False)
+
+    db.delete(cat)
+    db.commit()
+
+
 @router.post("/categoria/{categoria_id}/rubro", response_model=RubroOut, status_code=201)
 def crear_rubro(
     categoria_id: int,

@@ -214,8 +214,23 @@
                   :class="rub.oculto ? 'opacity-50' : ''"
                 >
                   <td class="py-1.5 pr-4 text-gray-700 dark:text-gray-300 font-medium">
-                    {{ rub.nombre }}
-                    <UBadge v-if="rub.oculto" color="gray" variant="subtle" size="xs" class="ml-1">oculto</UBadge>
+                    <div v-if="renombrandoRubro === rub.id" class="flex items-center gap-1">
+                      <UInput v-model="nombreRubroEdit" size="2xs" class="flex-1" autofocus @keydown="onKeydownRenombrarRubro($event, rub.id)" />
+                      <UButton size="2xs" :loading="guardandoRubroNombre" @click="confirmarRenombrarRubro(rub.id)">OK</UButton>
+                      <UButton size="2xs" variant="ghost" color="gray" @click="renombrandoRubro = null">✕</UButton>
+                    </div>
+                    <div v-else class="flex items-center gap-1">
+                      <span>{{ rub.nombre }}</span>
+                      <UBadge v-if="rub.oculto" color="gray" variant="subtle" size="xs" class="ml-1">oculto</UBadge>
+                      <button
+                        v-if="modoEdicion"
+                        class="text-gray-300 hover:text-primary-500 transition-colors ml-0.5"
+                        :aria-label="`Renombrar rubro ${rub.nombre}`"
+                        @click="iniciarRenombrarRubro(rub)"
+                      >
+                        <UIcon name="i-heroicons-pencil" class="w-3 h-3" aria-hidden="true" />
+                      </button>
+                    </div>
                   </td>
                   <td v-for="mes in mesesVisibles" :key="mes" class="py-1.5 px-1 text-right">
                     <CeldaValor
@@ -226,9 +241,11 @@
                       :modo="modoEdicion ? 'presupuesto' : 'ejecucion'"
                       :compacto="!numerosCompletos"
                       :mostrar-barra="!modoEdicion && mes === mesActual"
+                      :permitir-propagar="modoEdicion && mesesVisibles.length > 1"
                       @actualizar="modoEdicion
                         ? actualizarPresupuestado(rub.id, mes, $event, rub)
                         : actualizarEjecucion(rub.id, mes, $event)"
+                      @propagar="propagarPresupuestado(rub.id, mes, $event, rub)"
                     />
                   </td>
                   <!-- Total anual del rubro -->
@@ -845,6 +862,55 @@ async function actualizarPresupuestado(rubroId: number, mes: number, presupuesta
     else rub.valores.push({ mes, presupuestado, ejecutado: null })
   } finally {
     cambiosSinGuardar.value = false
+  }
+}
+
+// Propagar el mismo monto de `mes` hasta diciembre (botón → en la celda).
+async function propagarPresupuestado(rubroId: number, mes: number, presupuestado: number | null, rub: Rubro) {
+  cambiosSinGuardar.value = true
+  try {
+    await patch(`/presupuesto/presupuestado/${rubroId}/propagar/${mes}`, { presupuestado })
+    for (let m = mes; m <= 12; m++) {
+      const val = rub.valores.find(v => v.mes === m)
+      if (val) val.presupuestado = presupuestado
+      else rub.valores.push({ mes: m, presupuestado, ejecutado: null })
+    }
+    toast.add({ title: `Monto aplicado de ${MESES_CORTOS[mes - 1]} a Dic`, color: 'green', icon: 'i-heroicons-check-circle' })
+  } catch (e: unknown) {
+    toast.add({ title: 'No se pudo propagar', description: e instanceof Error ? e.message : undefined, color: 'red', icon: 'i-heroicons-exclamation-triangle' })
+  } finally {
+    cambiosSinGuardar.value = false
+  }
+}
+
+// ── Renombrar rubro ─────────────────────────────────────────────────────────────
+const renombrandoRubro = ref<number | null>(null)
+const nombreRubroEdit = ref('')
+const guardandoRubroNombre = ref(false)
+
+function iniciarRenombrarRubro(rub: Rubro) {
+  renombrandoRubro.value = rub.id
+  nombreRubroEdit.value = rub.nombre
+}
+
+function onKeydownRenombrarRubro(e: KeyboardEvent, rubId: number) {
+  if (e.key === 'Enter') confirmarRenombrarRubro(rubId)
+  else if (e.key === 'Escape') renombrandoRubro.value = null
+}
+
+async function confirmarRenombrarRubro(rubId: number) {
+  const nombre = nombreRubroEdit.value.trim()
+  if (!nombre) return
+  guardandoRubroNombre.value = true
+  try {
+    const actualizado = await patch<Rubro>(`/presupuesto/rubro/${rubId}`, { nombre })
+    const rub = presupuesto.value?.categorias.flatMap(c => c.rubros).find(r => r.id === rubId)
+    if (rub) rub.nombre = actualizado.nombre
+    renombrandoRubro.value = null
+  } catch (e: unknown) {
+    toast.add({ title: 'No se pudo renombrar', description: e instanceof Error ? e.message : undefined, color: 'red', icon: 'i-heroicons-exclamation-triangle' })
+  } finally {
+    guardandoRubroNombre.value = false
   }
 }
 

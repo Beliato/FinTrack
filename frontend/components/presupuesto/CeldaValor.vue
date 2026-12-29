@@ -42,16 +42,27 @@
       <label :for="`celda-${rubroId}-${mes}`" class="sr-only">
         {{ modo === 'presupuesto' ? 'Monto presupuestado' : 'Monto ejecutado' }}, mes {{ mes }}
       </label>
-      <input
-        :id="`celda-${rubroId}-${mes}`"
-        ref="inputRef"
-        v-model="inputVal"
-        type="number"
-        class="w-20 text-right text-xs border border-primary-400 rounded px-1 py-0.5 bg-white dark:bg-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-primary-400"
-        @keydown.enter="guardar"
-        @keydown.escape="cancelar"
-        @blur="guardar"
-      />
+      <div class="flex items-center gap-1 justify-end">
+        <input
+          :id="`celda-${rubroId}-${mes}`"
+          ref="inputRef"
+          v-model="inputVal"
+          type="number"
+          class="w-16 text-right text-xs border border-primary-400 rounded px-1 py-0.5 bg-white dark:bg-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-primary-400"
+          @keydown.enter="guardar"
+          @keydown.escape="cancelar"
+          @blur="guardar"
+        />
+        <button
+          v-if="permitirPropagar"
+          type="button"
+          class="shrink-0 text-xs leading-none px-1.5 py-1 rounded bg-primary-100 text-primary-700 dark:bg-primary-900/40 dark:text-primary-300 hover:bg-primary-200 dark:hover:bg-primary-900/70"
+          title="Aplicar este monto de este mes en adelante"
+          aria-label="Propagar este monto hasta diciembre"
+          @mousedown.prevent
+          @click="propagar"
+        >→</button>
+      </div>
     </template>
   </div>
 </template>
@@ -67,10 +78,12 @@ const props = defineProps<{
   modo?: 'ejecucion' | 'presupuesto'
   compacto?: boolean
   mostrarBarra?: boolean
+  permitirPropagar?: boolean
 }>()
 
 const emit = defineEmits<{
   actualizar: [valor: number | null]
+  propagar: [valor: number | null]
 }>()
 
 const editando = ref(false)
@@ -137,5 +150,11 @@ function guardar() {
 
 function cancelar() {
   editando.value = false
+}
+
+function propagar() {
+  editando.value = false
+  const v = inputVal.value === '' ? null : Number(inputVal.value)
+  emit('propagar', v)
 }
 </script>

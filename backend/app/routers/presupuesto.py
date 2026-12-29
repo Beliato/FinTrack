@@ -513,6 +513,35 @@ def actualizar_presupuestado(
     return {"ok": True, "presupuestado": body.presupuestado}
 
 
+@router.patch("/presupuestado/{rubro_id}/propagar/{desde_mes}", response_model=dict)
+def propagar_presupuestado(
+    rubro_id: int,
+    desde_mes: int = Path(ge=1, le=12),
+    body: ValorPresupuestadoUpdate = ...,
+    current_user: Usuario = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Aplica el mismo monto presupuestado desde `desde_mes` hasta diciembre
+    en un rubro (propagar a la derecha)."""
+    rubro = _get_rubro_or_404(rubro_id, db)
+    check_acceso_cliente(_cliente_id_de_rubro(rubro), current_user, db)
+
+    existentes = {
+        v.mes: v for v in db.query(ValorMensual).filter(
+            ValorMensual.rubro_id == rubro_id,
+            ValorMensual.mes >= desde_mes,
+        ).all()
+    }
+    for mes in range(desde_mes, 13):
+        valor = existentes.get(mes)
+        if valor:
+            valor.presupuestado = body.presupuestado
+        else:
+            db.add(ValorMensual(rubro_id=rubro_id, mes=mes, presupuestado=body.presupuestado))
+    db.commit()
+    return {"ok": True, "desde_mes": desde_mes, "presupuestado": body.presupuestado}
+
+
 @router.post("/{cliente_id}/{anio}/categoria", response_model=CategoriaOut, status_code=201)
 def crear_categoria(
     cliente_id: int,
@@ -582,6 +611,25 @@ def crear_rubro(
     ).count()
     rubro = RubroPresupuesto(categoria_id=categoria_id, nombre=body.nombre, orden=max_orden)
     db.add(rubro)
+    db.commit()
+    db.refresh(rubro)
+    return rubro
+
+
+@router.patch("/rubro/{rubro_id}", response_model=RubroOut)
+def renombrar_rubro(
+    rubro_id: int,
+    body: RubroCreate,
+    current_user: Usuario = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Renombra un rubro (p.ej. cambiar el nombre de una mascota)."""
+    rubro = _get_rubro_or_404(rubro_id, db)
+    check_acceso_cliente(_cliente_id_de_rubro(rubro), current_user, db)
+    nombre = body.nombre.strip()
+    if not nombre:
+        raise HTTPException(status_code=422, detail="El nombre no puede estar vacío")
+    rubro.nombre = nombre
     db.commit()
     db.refresh(rubro)
     return rubro

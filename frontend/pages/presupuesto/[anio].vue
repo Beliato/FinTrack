@@ -253,6 +253,15 @@
                   :aria-label="`Renombrar categoría ${CATEGORIA_LABELS[cat.nombre] ?? cat.nombre}`"
                   @click.stop="iniciarRenombrar(cat)"
                 />
+                <UButton
+                  v-if="modoEdicion"
+                  size="2xs"
+                  variant="ghost"
+                  color="red"
+                  icon="i-heroicons-trash"
+                  :aria-label="`Borrar categoría ${CATEGORIA_LABELS[cat.nombre] ?? cat.nombre}`"
+                  @click.stop="borrarCategoria(cat)"
+                />
               </template>
             </div>
           </template>
@@ -1107,6 +1116,24 @@ async function confirmarCategoria() {
     toast.add({ title: 'No se pudo agregar la categoría', description: e instanceof Error ? e.message : undefined, color: 'red', icon: 'i-heroicons-exclamation-triangle' })
   } finally {
     guardandoCat.value = false
+  }
+}
+
+async function borrarCategoria(cat: Categoria) {
+  const label = CATEGORIA_LABELS[cat.nombre] ?? cat.nombre
+  const n = cat.rubros.length
+  const detalle = n > 0
+    ? `la categoría "${label}" y sus ${n} rubro${n === 1 ? '' : 's'}, con todo su histórico`
+    : `la categoría "${label}" (está vacía)`
+  if (!await confirmEliminar(detalle)) return
+  try {
+    await del(`/presupuesto/categoria/${cat.id}`)
+    if (presupuesto.value) {
+      presupuesto.value.categorias = presupuesto.value.categorias.filter(c => c.id !== cat.id)
+    }
+    toast.add({ title: `Categoría "${label}" eliminada`, color: 'green', icon: 'i-heroicons-check-circle' })
+  } catch (e: unknown) {
+    toast.add({ title: 'No se pudo borrar la categoría', description: e instanceof Error ? e.message : undefined, color: 'red', icon: 'i-heroicons-exclamation-triangle' })
   }
 }
 
